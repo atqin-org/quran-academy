@@ -3,6 +3,8 @@
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Notifications\Channels\ExpoPushChannel;
+use App\Notifications\Registry;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -14,12 +16,13 @@ use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Collection;
+use Laravel\Sanctum\HasApiTokens;
 use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Traits\LogsActivity;
 
 class User extends Authenticatable
 {
-    use HasFactory, LogsActivity, Notifiable, SoftDeletes;
+    use HasApiTokens, HasFactory, LogsActivity, Notifiable, SoftDeletes;
 
     /**
      * @var Collection<int, array<int, int>|null>|null
@@ -248,7 +251,7 @@ class User extends Authenticatable
 
     /**
      * Return the preference row for the given notification type, or an
-     * unsaved default (in_app=true, push=false, email=false) when missing.
+     * unsaved default (in_app=true, push=true, email=false) when missing.
      */
     public function preferenceFor(string $type): NotificationPreference
     {
@@ -264,9 +267,51 @@ class User extends Authenticatable
             'user_id' => $this->id,
             'type' => $type,
             'in_app' => true,
-            'push' => false,
+            'push' => true,
             'email' => false,
         ]);
+    }
+
+    /**
+     * Expo push tokens of the devices this user signed in on.
+     */
+    public function pushTokens(): HasMany
+    {
+        return $this->hasMany(DevicePushToken::class);
+    }
+
+    /**
+     * Channels a notification of the given type should go through for this user.
+     *
+     * The database row doubles as the dedup record notifiers check before sending
+     * again, so it is also written when only push is enabled.
+     *
+     * @return array<int, string>
+     */
+    public function notificationChannelsFor(string $type): array
+    {
+        $pref = $this->preferenceFor($type);
+        $meta = Registry::get($type) ?? [];
+
+        $wantsPush = $pref->push
+            && ($meta['allow_push'] ?? false)
+            && $this->pushTokens()->exists();
+
+        $channels = [];
+
+        if ($pref->in_app || $wantsPush) {
+            $channels[] = 'database';
+        }
+
+        if ($pref->in_app && $pref->email && ($meta['allow_email'] ?? false)) {
+            $channels[] = 'mail';
+        }
+
+        if ($wantsPush) {
+            $channels[] = ExpoPushChannel::class;
+        }
+
+        return $channels;
     }
 
     public function getActivitylogOptions(): LogOptions

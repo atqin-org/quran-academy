@@ -23,6 +23,7 @@ class ExportGroupAttendanceRequest extends FormRequest
             'from' => ['required', 'date_format:Y-m-d'],
             'to' => ['required', 'date_format:Y-m-d', 'after_or_equal:from'],
             'layout' => ['required', 'string', Rule::in(GroupAttendanceExport::LAYOUTS)],
+            'sort' => ['sometimes', 'string', Rule::in(GroupAttendanceExport::SORTS)],
             'group_ids' => ['nullable', 'array'],
             'group_ids.*' => ['integer', 'exists:groups,id'],
         ];
@@ -41,6 +42,7 @@ class ExportGroupAttendanceRequest extends FormRequest
             'to.after_or_equal' => 'تاريخ النهاية يجب أن يكون بعد تاريخ البداية أو مساويًا له',
             'layout.required' => 'طريقة تقسيم الأوراق مطلوبة',
             'layout.in' => 'طريقة تقسيم الأوراق غير صالحة',
+            'sort.in' => 'طريقة ترتيب الطلاب غير صالحة',
             'group_ids.array' => 'قائمة الأفواج غير صالحة',
             'group_ids.*.integer' => 'الفوج المحدد غير صالح',
             'group_ids.*.exists' => 'الفوج المحدد غير موجود',

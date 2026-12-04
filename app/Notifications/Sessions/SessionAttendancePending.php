@@ -26,19 +26,22 @@ class SessionAttendancePending extends Notification
      */
     public function via(object $notifiable): array
     {
-        $pref = $notifiable->preferenceFor(Registry::SESSION_ATTENDANCE_PENDING);
+        return $notifiable->notificationChannelsFor(Registry::SESSION_ATTENDANCE_PENDING);
+    }
 
-        if (! $pref->in_app) {
-            return [];
-        }
-
-        $channels = ['database'];
-
-        if ($pref->email) {
-            $channels[] = 'mail';
-        }
-
-        return $channels;
+    /**
+     * @return array{title:string, body:string, data:array<string, mixed>}
+     */
+    public function toExpoPush(object $notifiable): array
+    {
+        return [
+            'title' => 'حضور غير مسجّل',
+            'body' => trim(($this->context['program_name'] ?? '').' — '.($this->context['session_date'] ?? ''), ' —'),
+            'data' => [
+                'type' => Registry::SESSION_ATTENDANCE_PENDING,
+                'session_id' => $this->context['id'] ?? null,
+            ],
+        ];
     }
 
     public function toMail(object $notifiable): MailMessage

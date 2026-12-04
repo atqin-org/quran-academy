@@ -193,6 +193,7 @@ class GroupController extends Controller
         $from = Carbon::createFromFormat('Y-m-d', $request->validated('from'))->startOfDay();
         $to = Carbon::createFromFormat('Y-m-d', $request->validated('to'))->startOfDay();
         $layout = $request->validated('layout');
+        $sort = $request->validated('sort', GroupAttendanceExport::SORT_NAME);
 
         activity('group')
             ->causedBy(auth()->user())
@@ -202,12 +203,13 @@ class GroupController extends Controller
                 'from' => $from->toDateString(),
                 'to' => $to->toDateString(),
                 'layout' => $layout,
+                'sort' => $sort,
                 'group_ids' => $groupIds,
             ])
             ->log("تم تصدير سجل الحضور: {$club->name} - {$category->display_name}");
 
         return Excel::download(
-            new GroupAttendanceExport($club, $category, $from, $to, $layout, $groupIds),
+            new GroupAttendanceExport($club, $category, $from, $to, $layout, $groupIds, $sort),
             "attendance-club{$club->id}-cat{$category->id}-{$from->toDateString()}_{$to->toDateString()}.xlsx"
         );
     }

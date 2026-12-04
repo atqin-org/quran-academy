@@ -24,6 +24,12 @@ class GroupAttendanceExport implements WithMultipleSheets
 
     public const LAYOUTS = [self::LAYOUT_PER_GROUP, self::LAYOUT_SINGLE];
 
+    public const SORT_NAME = 'name';
+
+    public const SORT_PRESENCE = 'presence';
+
+    public const SORTS = [self::SORT_NAME, self::SORT_PRESENCE];
+
     private const FORMER_STUDENT_SUFFIX = ' (سابقًا)';
 
     /** @var Collection<int, ProgramSession> */
@@ -43,6 +49,7 @@ class GroupAttendanceExport implements WithMultipleSheets
 
     /**
      * @param  list<int>|null  $groupIds  Limit the export to these groups; null exports the whole class.
+     * @param  string  $sort  Row order: alphabetical, or most present first.
      */
     public function __construct(
         private Club $club,
@@ -51,6 +58,7 @@ class GroupAttendanceExport implements WithMultipleSheets
         private CarbonInterface $to,
         private string $layout = self::LAYOUT_PER_GROUP,
         private ?array $groupIds = null,
+        private string $sort = self::SORT_NAME,
     ) {}
 
     /**
@@ -199,9 +207,30 @@ class GroupAttendanceExport implements WithMultipleSheets
             from: $this->from,
             to: $this->to,
             sessionHeadings: $this->sessionHeadings($sessions),
-            students: $rows,
+            students: $this->sortRows($rows),
             showGroupColumn: $showGroupColumn,
         );
+    }
+
+    /**
+     * Rows arrive alphabetical (current members, then past participants). Sorting by presence puts the
+     * most present first, then the most late arrivals; the sort is stable, so ties stay alphabetical.
+     *
+     * @param  list<array{name: string, group: string|null, statuses: list<string|null>}>  $rows
+     * @return list<array{name: string, group: string|null, statuses: list<string|null>}>
+     */
+    private function sortRows(array $rows): array
+    {
+        if ($this->sort !== self::SORT_PRESENCE) {
+            return $rows;
+        }
+
+        $count = fn (array $row, string $status): int => count(array_keys($row['statuses'], $status, true));
+
+        usort($rows, fn (array $a, array $b) => [$count($b, 'present'), $count($b, 'late_excused')]
+            <=> [$count($a, 'present'), $count($a, 'late_excused')]);
+
+        return $rows;
     }
 
     /**

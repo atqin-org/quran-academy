@@ -62,6 +62,9 @@ Schedule::command('backup:monitor')->daily()->at('04:00');
 // Targeted notification reconciliation - hourly backstop on top of model observers
 Schedule::command('notifications:scan')->hourly();
 
+// Time-based session reminders (30 min before start, and at start when attendance is missing)
+Schedule::command('notifications:session-reminders')->everyFiveMinutes()->withoutOverlapping();
+
 // Delete read notifications older than 30 days (retention policy)
 Schedule::call(function () {
     DB::table('notifications')

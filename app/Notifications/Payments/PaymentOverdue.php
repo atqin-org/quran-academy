@@ -26,19 +26,22 @@ class PaymentOverdue extends Notification
      */
     public function via(object $notifiable): array
     {
-        $pref = $notifiable->preferenceFor(Registry::PAYMENT_OVERDUE);
+        return $notifiable->notificationChannelsFor(Registry::PAYMENT_OVERDUE);
+    }
 
-        if (! $pref->in_app) {
-            return [];
-        }
-
-        $channels = ['database'];
-
-        if ($pref->email) {
-            $channels[] = 'mail';
-        }
-
-        return $channels;
+    /**
+     * @return array{title:string, body:string, data:array<string, mixed>}
+     */
+    public function toExpoPush(object $notifiable): array
+    {
+        return [
+            'title' => 'دفع متأخر',
+            'body' => ($this->context['student_name'] ?? '').' — الرصيد: '.(int) ($this->context['sessions_credit'] ?? 0),
+            'data' => [
+                'type' => Registry::PAYMENT_OVERDUE,
+                'student_id' => $this->context['student_id'] ?? null,
+            ],
+        ];
     }
 
     public function toMail(object $notifiable): MailMessage

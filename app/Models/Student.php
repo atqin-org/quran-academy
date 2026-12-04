@@ -3,12 +3,14 @@
 namespace App\Models;
 
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Traits\LogsActivity;
@@ -414,6 +416,119 @@ class Student extends Model
                 'rating' => $group->last()->rating,
             ])
             ->values();
+    }
+
+    /**
+     * `withCount` definitions behind the progress figures shown in the API:
+     * attended / counted attendances and distinct hizbs tested in repetition.
+     *
+     * @return array<string, \Closure>
+     */
+    public static function progressAggregates(): array
+    {
+        return [
+            'attendances as attended_count' => fn ($query) => $query->whereIn('status', Attendance::ATTENDED_STATUSES),
+            'attendances as counted_attendances_count' => fn ($query) => $query->whereNotIn('status', Attendance::EXCLUDED_FROM_RATIO_STATUSES),
+            'repetitions as tested_hizbs_count' => fn ($query) => $query->select(DB::raw('count(distinct hizb_id)')),
+        ];
+    }
+
+    /**
+     * SQL for the number of memorized hizbs, matching calculateDualDirectionProgress()
+     * (1..last_hizb_ascending plus last_hizb_descending..60, minus any overlap).
+     */
+    public static function memorizationTotalSql(): string
+    {
+        $ascending = 'students.last_hizb_ascending';
+        $descending = 'students.last_hizb_descending';
+
+        return "(COALESCE({$ascending}, 0)"
+            ." + CASE WHEN {$descending} IS NULL OR {$descending} = 0 THEN 0 ELSE 61 - {$descending} END"
+            ." - CASE WHEN {$ascending} > 0 AND {$descending} > 0 AND {$ascending} >= {$descending}"
+            ." THEN {$ascending} - {$descending} + 1 ELSE 0 END)";
+    }
+
+    /**
+     * Correlated subquery: the student's most recent non-null memorization rating.
+     *
+     * @return Builder<Attendance>
+     */
+    public static function latestMemorizationRatingQuery(): Builder
+    {
+        return Attendance::query()
+            ->select('memorization_rating')
+            ->whereColumn('attendances.student_id', 'students.id')
+            ->whereNotNull('memorization_rating')
+            ->latest('attendances.id')
+            ->limit(1);
+    }
+
+    /**
+     * Match "first last" or "last first" against a search term.
+     *
+     * @param  Builder<Student>  $query
+     */
+    public function scopeSearchName(Builder $query, string $term): void
+    {
+        $like = "%{$term}%";
+
+        if (DB::getDriverName() === 'mysql') {
+            $query->where(fn (Builder $q) => $q
+                ->whereRaw("CONCAT(first_name, ' ', last_name) like ?", [$like])
+                ->orWhereRaw("CONCAT(last_name, ' ', first_name) like ?", [$like]));
+
+            return;
+        }
+
+        $query->where(fn (Builder $q) => $q
+            ->whereRaw("(first_name || ' ' || last_name) like ?", [$like])
+            ->orWhereRaw("(last_name || ' ' || first_name) like ?", [$like]));
+    }
+
+    /**
+     * Recent memorization + repetition activities, merged and newest first.
+     *
+     * @return array<int, array{type:'memorization'|'repetition', date:?string, hizb_number:?int, thoman_number:?int, rating:?string, count:?int}>
+     */
+    public function recentActivities(int $limit = 10): array
+    {
+        $memorizations = Attendance::query()
+            ->where('student_id', $this->id)
+            ->whereNotNull('hizb_id')
+            ->with(['session', 'hizb', 'thoman'])
+            ->latest('id')
+            ->limit(5)
+            ->get()
+            ->map(fn ($a) => [
+                'type' => 'memorization',
+                'date' => optional($a->session?->session_date)->format('Y-m-d'),
+                'hizb_number' => $a->hizb?->number,
+                'thoman_number' => $a->thoman?->number,
+                'rating' => $a->memorization_rating,
+                'count' => null,
+            ]);
+
+        $repetitions = Repetition::query()
+            ->where('student_id', $this->id)
+            ->with(['session', 'hizb', 'thumns'])
+            ->latest('id')
+            ->limit(5)
+            ->get()
+            ->map(fn ($r) => [
+                'type' => 'repetition',
+                'date' => optional($r->session?->session_date)->format('Y-m-d'),
+                'hizb_number' => $r->hizb?->number,
+                'thoman_number' => null,
+                'rating' => $r->overall_rating,
+                'count' => $r->thumns->count(),
+            ]);
+
+        return $memorizations
+            ->concat($repetitions)
+            ->sortByDesc('date')
+            ->take($limit)
+            ->values()
+            ->all();
     }
 
     /**

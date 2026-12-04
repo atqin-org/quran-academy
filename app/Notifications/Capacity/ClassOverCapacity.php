@@ -32,21 +32,22 @@ class ClassOverCapacity extends Notification
      */
     public function via(object $notifiable): array
     {
-        $pref = $notifiable->preferenceFor(Registry::CLASS_OVER_CAPACITY);
+        return $notifiable->notificationChannelsFor(Registry::CLASS_OVER_CAPACITY);
+    }
 
-        if (! $pref->in_app) {
-            return [];
-        }
-
-        $channels = ['database'];
-
-        if ($pref->email) {
-            $channels[] = 'mail';
-        }
-
-        // Push channel will be added when the mobile app ships.
-
-        return $channels;
+    /**
+     * @return array{title:string, body:string, data:array<string, mixed>}
+     */
+    public function toExpoPush(object $notifiable): array
+    {
+        return [
+            'title' => 'تجاوز السعة الاستيعابية',
+            'body' => $this->title().' ('.(int) $this->overflow['current'].'/'.(int) $this->overflow['capacity'].')',
+            'data' => [
+                'type' => Registry::CLASS_OVER_CAPACITY,
+                'target_key' => $this->targetKey(),
+            ],
+        ];
     }
 
     public function toMail(object $notifiable): MailMessage

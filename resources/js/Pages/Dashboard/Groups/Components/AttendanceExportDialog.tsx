@@ -22,6 +22,7 @@ import { AlertTriangle, CalendarIcon, FileSpreadsheet } from "lucide-react";
 import { useEffect, useState } from "react";
 
 type SheetLayout = "per_group" | "single";
+type StudentSort = "name" | "presence";
 
 interface AttendanceExportDialogProps {
     open: boolean;
@@ -35,6 +36,11 @@ interface AttendanceExportDialogProps {
 const layoutOptions: { value: SheetLayout; label: string }[] = [
     { value: "per_group", label: "ورقة لكل فوج" },
     { value: "single", label: "ورقة واحدة" },
+];
+
+const sortOptions: { value: StudentSort; label: string }[] = [
+    { value: "name", label: "أبجديًا" },
+    { value: "presence", label: "حسب الحضور" },
 ];
 
 interface DateFieldProps {
@@ -95,6 +101,7 @@ export default function AttendanceExportDialog({
     );
     const [to, setTo] = useState<Date | undefined>(() => new Date());
     const [layout, setLayout] = useState<SheetLayout>("per_group");
+    const [sort, setSort] = useState<StudentSort>("name");
     const [selectedGroupIds, setSelectedGroupIds] = useState<number[]>(() =>
         groups.map((group) => group.id)
     );
@@ -140,6 +147,7 @@ export default function AttendanceExportDialog({
                 from: format(from, "yyyy-MM-dd"),
                 to: format(to, "yyyy-MM-dd"),
                 layout,
+                sort,
                 group_ids:
                     hasGroups && !allGroupsSelected
                         ? selectedGroupIds
@@ -201,6 +209,32 @@ export default function AttendanceExportDialog({
                                     تاريخ النهاية يجب أن يكون بعد تاريخ البداية
                                 </span>
                             </div>
+                        )}
+                    </div>
+
+                    <div className="flex flex-col gap-2">
+                        <Label>ترتيب الطلاب</Label>
+                        <div className="flex w-fit gap-1 rounded-lg border p-1">
+                            {sortOptions.map((option) => (
+                                <Button
+                                    key={option.value}
+                                    type="button"
+                                    size="sm"
+                                    variant={
+                                        sort === option.value
+                                            ? "default"
+                                            : "ghost"
+                                    }
+                                    onClick={() => setSort(option.value)}
+                                >
+                                    {option.label}
+                                </Button>
+                            ))}
+                        </div>
+                        {sort === "presence" && (
+                            <p className="text-sm text-gray-500">
+                                الأكثر حضورًا أولًا، وعند التساوي أبجديًا
+                            </p>
                         )}
                     </div>
 

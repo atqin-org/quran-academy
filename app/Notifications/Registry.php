@@ -14,6 +14,10 @@ class Registry
 
     public const PERSONNEL_INVITE_ACCEPTED = 'personnel_invite_accepted';
 
+    public const SESSION_STARTING_SOON = 'session_starting_soon';
+
+    public const SESSION_ATTENDANCE_REMINDER = 'session_attendance_reminder';
+
     /**
      * All known notification types with display metadata.
      *
@@ -53,6 +57,20 @@ class Registry
                 'label' => 'قَبِل المستخدم الدعوة',
                 'description' => 'تنبيه عند قيام موظف جديد بتفعيل حسابه عبر رابط الدعوة',
                 'allow_email' => true,
+                'allow_push' => true,
+                'default_dismissable' => true,
+            ],
+            self::SESSION_STARTING_SOON => [
+                'label' => 'تنبيه قبل الحصص',
+                'description' => 'تنبيه قبل 30 دقيقة من بداية الحصة',
+                'allow_email' => false,
+                'allow_push' => true,
+                'default_dismissable' => true,
+            ],
+            self::SESSION_ATTENDANCE_REMINDER => [
+                'label' => 'تذكير تسجيل الحضور',
+                'description' => 'تذكير عند بداية الحصة إذا لم يُسجَّل الحضور بعد',
+                'allow_email' => false,
                 'allow_push' => true,
                 'default_dismissable' => true,
             ],
