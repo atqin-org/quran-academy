@@ -1,3 +1,10 @@
+## [0.1.12](https://github.com/atqin-org/quran-academy/compare/v0.1.11...v0.1.12) (2026-12-04)
+
+
+### Features
+
+* add sorting options for group attendance export by name and presence ([0f976be](https://github.com/atqin-org/quran-academy/commit/0f976beb4ea1f0f972dc98ab350cb549ae855bca))
+
 ## [0.1.11](https://github.com/atqin-org/quran-academy/compare/v0.1.10...v0.1.11) (2026-11-14)
 
 
