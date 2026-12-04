@@ -4,10 +4,12 @@ use App\Models\Attendance;
 use App\Models\Category;
 use App\Models\Club;
 use App\Models\Group;
+use App\Models\Hizb;
 use App\Models\Program;
 use App\Models\ProgramSession;
 use App\Models\Student;
 use App\Models\User;
+use Database\Seeders\AhzabAthmanSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
@@ -406,4 +408,128 @@ it('toggling optional adjusts credits for present students', function () {
 
     $session->refresh();
     expect($session->is_optional)->toBeTrue();
+});
+
+/**
+ * @return array{user:User, session:ProgramSession, student:Student, club:Club, category:Category}
+ */
+function attendanceScenario(array $sessionAttributes = []): array
+{
+    $club = Club::factory()->create();
+    $category = Category::factory()->create();
+    $user = createAdminWithClub($club);
+
+    $program = Program::factory()->create([
+        'club_id' => $club->id,
+        'category_id' => $category->id,
+    ]);
+
+    $session = ProgramSession::factory()->create(array_merge([
+        'program_id' => $program->id,
+        'status' => 'scheduled',
+        'is_optional' => false,
+    ], $sessionAttributes));
+
+    $student = Student::factory()->create([
+        'club_id' => $club->id,
+        'category_id' => $category->id,
+        'subscription' => 100,
+        'sessions_credit' => 10,
+        'memorization_direction' => 'descending',
+        'last_hizb_descending' => 50,
+    ]);
+
+    return compact('user', 'session', 'student', 'club', 'category');
+}
+
+it('does not mark the session completed when the attendance page is opened', function () {
+    ['user' => $user, 'session' => $session] = attendanceScenario();
+
+    $this->actingAs($user)->get(route('sessions.attendance', $session))->assertOk();
+
+    expect($session->fresh()->status)->toBe('scheduled');
+});
+
+it('marks the session completed on the first attendance write', function () {
+    ['user' => $user, 'session' => $session, 'student' => $student] = attendanceScenario();
+
+    $this->actingAs($user)->post(route('sessions.recordAttendance', $session), [
+        'student_id' => $student->id,
+        'status' => 'absent',
+    ])->assertSessionHas('success');
+
+    expect($session->fresh()->status)->toBe('completed');
+});
+
+it('leaves a canceled session canceled when attendance is written', function () {
+    ['user' => $user, 'session' => $session, 'student' => $student] = attendanceScenario(['status' => 'canceled']);
+
+    $this->actingAs($user)->post(route('sessions.recordAttendance', $session), [
+        'student_id' => $student->id,
+        'status' => 'present',
+    ]);
+
+    expect($session->fresh()->status)->toBe('canceled');
+});
+
+it('keeps the memorization rating when bulk save omits memorization fields', function () {
+    ['user' => $user, 'session' => $session, 'student' => $student] = attendanceScenario();
+
+    Attendance::create([
+        'session_id' => $session->id,
+        'student_id' => $student->id,
+        'status' => 'present',
+        'memorization_rating' => 'great',
+        'memorization_remark' => 'ممتاز',
+    ]);
+
+    $this->actingAs($user)->post(route('sessions.recordAttendanceBulk', $session), [
+        'attendance' => [[
+            'student_id' => $student->id,
+            'status' => 'present',
+            'hizb_id' => null,
+            'thoman_id' => null,
+            'reason' => null,
+        ]],
+    ])->assertSessionHas('success');
+
+    $attendance = $session->attendances()->where('student_id', $student->id)->first();
+    expect($attendance->memorization_rating)->toBe('great')
+        ->and($attendance->memorization_remark)->toBe('ممتاز');
+});
+
+it('rejects attendance for a student outside the session roster', function (string $routeName) {
+    ['user' => $user, 'session' => $session] = attendanceScenario();
+    $outsider = Student::factory()->create([
+        'club_id' => Club::factory(),
+        'category_id' => Category::factory(),
+        'subscription' => 100,
+        'sessions_credit' => 10,
+    ]);
+
+    $payload = $routeName === 'sessions.recordAttendance'
+        ? ['student_id' => $outsider->id, 'status' => 'present']
+        : ['attendance' => [['student_id' => $outsider->id, 'status' => 'present']]];
+
+    $this->actingAs($user)->post(route($routeName, $session), $payload)->assertSessionHas('error');
+
+    expect($session->attendances()->count())->toBe(0)
+        ->and($outsider->fresh()->sessions_credit)->toBe(10);
+})->with(['sessions.recordAttendance', 'sessions.recordAttendanceBulk']);
+
+it('advances the memorized envelope for late_excused students too', function () {
+    ['user' => $user, 'session' => $session, 'student' => $student] = attendanceScenario();
+    $this->seed(AhzabAthmanSeeder::class);
+    $hizb = Hizb::where('number', 48)->first();
+
+    $this->actingAs($user)->post(route('sessions.recordAttendanceBulk', $session), [
+        'attendance' => [[
+            'student_id' => $student->id,
+            'status' => 'late_excused',
+            'hizb_id' => $hizb->id,
+            'reason' => 'ازدحام',
+        ]],
+    ])->assertSessionHas('success');
+
+    expect($student->fresh()->last_hizb_descending)->toBe(48);
 });

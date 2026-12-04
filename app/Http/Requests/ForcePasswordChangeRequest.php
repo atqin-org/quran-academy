@@ -18,7 +18,13 @@ class ForcePasswordChangeRequest extends FormRequest
     public function rules(): array
     {
         return [
+            /** @example Old-Passw0rd! */
             'current_password' => ['required', 'current_password'],
+            /**
+             * At least 8 characters with upper- and lower-case letters, a digit and a symbol. Must differ from the current password.
+             *
+             * @example N3w-Passw0rd!
+             */
             'password' => [
                 'required',
                 'confirmed',
