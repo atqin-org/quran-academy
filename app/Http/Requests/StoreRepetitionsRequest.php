@@ -17,8 +17,21 @@ class StoreRepetitionsRequest extends FormRequest
      */
     public function rules(): array
     {
+        $rules = self::sectionRules();
+        $rules['sections.*.tester_student_id'][] = 'different:student_id';
+
+        return ['student_id' => ['required', 'exists:students,id']] + $rules;
+    }
+
+    /**
+     * Rules for the `sections` payload, shared with the API. The caller adds the
+     * "a student cannot test themselves" rule against its own student source.
+     *
+     * @return array<string, array<int, Rule|string>>
+     */
+    public static function sectionRules(): array
+    {
         return [
-            'student_id' => ['required', 'exists:students,id'],
             'sections' => ['present', 'array'],
             'sections.*.hizb_id' => ['required', 'exists:ahzab,id'],
             'sections.*.tester_user_id' => ['nullable', 'exists:users,id', 'required_without:sections.*.tester_student_id'],
@@ -26,7 +39,6 @@ class StoreRepetitionsRequest extends FormRequest
                 'nullable',
                 'exists:students,id',
                 'required_without:sections.*.tester_user_id',
-                'different:student_id',
             ],
             'sections.*.overall_rating' => ['nullable', 'in:good,great,mid,bad,not_memorized'],
             'sections.*.remark' => ['nullable', 'string', 'max:1000'],
@@ -46,6 +58,15 @@ class StoreRepetitionsRequest extends FormRequest
         return [
             'student_id.required' => 'الطالب مطلوب',
             'student_id.exists' => 'الطالب غير موجود',
+        ] + self::sectionMessages();
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function sectionMessages(): array
+    {
+        return [
             'sections.present' => 'قائمة المقاطع مطلوبة',
             'sections.array' => 'صيغة المقاطع غير صالحة',
             'sections.*.hizb_id.required' => 'الحزب مطلوب',

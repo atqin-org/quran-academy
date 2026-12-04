@@ -53,18 +53,7 @@ class StudentResourceController extends Controller
 
         // Then apply search filter
         if ($search = $request->input('search')) {
-            $connectionType = DB::getDriverName();
-            if ($connectionType === 'sqlite') {
-                $query->where(function ($q) use ($search) {
-                    $q->whereRaw("(first_name || ' ' || last_name) like ?", ["%{$search}%"])
-                        ->orWhereRaw("(last_name || ' ' || first_name) like ?", ["%{$search}%"]);
-                });
-            } elseif ($connectionType === 'mysql') {
-                $query->where(function ($q) use ($search) {
-                    $q->whereRaw("CONCAT(first_name, ' ', last_name) like ?", ["%{$search}%"])
-                        ->orWhereRaw("CONCAT(last_name, ' ', first_name) like ?", ["%{$search}%"]);
-                });
-            }
+            $query->searchName($search);
         }
 
         $sortBy = $request->input('sortBy', 'created_at');
@@ -153,18 +142,7 @@ class StudentResourceController extends Controller
 
         // Apply search filter
         if ($search = $request->input('search')) {
-            $connectionType = DB::getDriverName();
-            if ($connectionType === 'sqlite') {
-                $query->where(function ($q) use ($search) {
-                    $q->whereRaw("(first_name || ' ' || last_name) like ?", ["%{$search}%"])
-                        ->orWhereRaw("(last_name || ' ' || first_name) like ?", ["%{$search}%"]);
-                });
-            } else {
-                $query->where(function ($q) use ($search) {
-                    $q->whereRaw("CONCAT(first_name, ' ', last_name) like ?", ["%{$search}%"])
-                        ->orWhereRaw("CONCAT(last_name, ' ', first_name) like ?", ["%{$search}%"]);
-                });
-            }
+            $query->searchName($search);
         }
         $sortBy = $request->input('sortBy', 'created_at');
         $sortType = $request->input('sortType', 'desc');

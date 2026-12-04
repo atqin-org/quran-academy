@@ -27,19 +27,22 @@ class PersonnelInviteAccepted extends Notification implements ShouldQueue
      */
     public function via(object $notifiable): array
     {
-        $pref = $notifiable->preferenceFor(Registry::PERSONNEL_INVITE_ACCEPTED);
+        return $notifiable->notificationChannelsFor(Registry::PERSONNEL_INVITE_ACCEPTED);
+    }
 
-        if (! $pref->in_app) {
-            return [];
-        }
-
-        $channels = ['database'];
-
-        if ($pref->email) {
-            $channels[] = 'mail';
-        }
-
-        return $channels;
+    /**
+     * @return array{title:string, body:string, data:array<string, mixed>}
+     */
+    public function toExpoPush(object $notifiable): array
+    {
+        return [
+            'title' => 'قَبِل المستخدم الدعوة',
+            'body' => ($this->context['personnel_name'] ?? '').' قام بتفعيل حسابه.',
+            'data' => [
+                'type' => Registry::PERSONNEL_INVITE_ACCEPTED,
+                'personnel_id' => $this->context['personnel_id'] ?? null,
+            ],
+        ];
     }
 
     public function toMail(object $notifiable): MailMessage

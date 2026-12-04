@@ -38,7 +38,7 @@ it('profile edit page returns sensible preference defaults when no row exists', 
     $response->assertInertia(fn ($page) => $page
         ->where('preferences.0.in_app', true)
         ->where('preferences.0.email', false)
-        ->where('preferences.0.push', false)
+        ->where('preferences.0.push', true)
     );
 });
 
@@ -61,7 +61,7 @@ it('update upserts the preference rows', function () {
     expect($row)->not->toBeNull()
         ->and($row->in_app)->toBeFalse()
         ->and($row->email)->toBeTrue()
-        ->and($row->push)->toBeFalse();
+        ->and($row->push)->toBeTrue();
 });
 
 it('rejects unregistered type strings', function () {
@@ -80,18 +80,26 @@ it('rejects unregistered type strings', function () {
     $response->assertSessionHasErrors('preferences.0.type');
 });
 
-it('forces push to false even if submitted as true', function () {
+it('leaves push untouched when the web form submits it', function () {
     $user = User::factory()->create();
+    NotificationPreference::create([
+        'user_id' => $user->id,
+        'type' => Registry::CLASS_OVER_CAPACITY,
+        'in_app' => true,
+        'email' => false,
+        'push' => false,
+    ]);
 
     $this->actingAs($user)->put(route('profile.notifications.update'), [
         'preferences' => [[
             'type' => Registry::CLASS_OVER_CAPACITY,
             'in_app' => true,
-            'email' => false,
+            'email' => true,
             'push' => true,
         ]],
     ]);
 
     $row = NotificationPreference::where('user_id', $user->id)->first();
-    expect($row->push)->toBeFalse();
+    expect($row->push)->toBeFalse()
+        ->and($row->email)->toBeTrue();
 });

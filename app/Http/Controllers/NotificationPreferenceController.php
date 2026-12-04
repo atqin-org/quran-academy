@@ -20,17 +20,20 @@ class NotificationPreferenceController extends Controller
         ]);
 
         foreach ($validated['preferences'] as $row) {
-            NotificationPreference::updateOrCreate(
-                [
-                    'user_id' => $request->user()->id,
-                    'type' => $row['type'],
-                ],
-                [
-                    'in_app' => $row['in_app'],
-                    'email' => $row['email'],
-                    'push' => false, // Push channel deferred until mobile app ships.
-                ]
-            );
+            $preference = NotificationPreference::firstOrNew([
+                'user_id' => $request->user()->id,
+                'type' => $row['type'],
+            ]);
+
+            // Push is managed from the mobile app; the web form never changes it.
+            if (! $preference->exists) {
+                $preference->push = true;
+            }
+
+            $preference->fill([
+                'in_app' => $row['in_app'],
+                'email' => $row['email'],
+            ])->save();
         }
 
         return redirect()->back()->with('success', 'تم حفظ إعدادات التنبيهات');

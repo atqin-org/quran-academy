@@ -30,6 +30,7 @@ class RecordRepetitionsAction
      */
     public function execute(ProgramSession $session, Student $student, array $sections): array
     {
+        $this->guardRoster($session, $student, $sections);
         $this->guardEnvelope($student, $sections);
         $this->guardThumnHizbMatch($sections);
 
@@ -87,6 +88,37 @@ class RecordRepetitionsAction
                 'repetition_ids' => $createdIds,
             ];
         });
+    }
+
+    /**
+     * Ensure the tested student and every student tester belong to this session's roster.
+     *
+     * @param  array<int, array{tester_student_id?:int|null}>  $sections
+     */
+    private function guardRoster(ProgramSession $session, Student $student, array $sections): void
+    {
+        $testerIds = collect($sections)->pluck('tester_student_id')->filter()->unique()->values();
+
+        $rosterIds = $session->rosterQuery()
+            ->whereIn('id', $testerIds->push($student->id)->all())
+            ->pluck('id')
+            ->all();
+
+        if (! in_array($student->id, $rosterIds)) {
+            throw ValidationException::withMessages([
+                'student_id' => 'الطالب غير مسجل في هذه الحصة',
+            ]);
+        }
+
+        foreach ($sections as $index => $section) {
+            $testerId = $section['tester_student_id'] ?? null;
+
+            if ($testerId && ! in_array($testerId, $rosterIds)) {
+                throw ValidationException::withMessages([
+                    "sections.{$index}.tester_student_id" => 'المستظهر غير مسجل في هذه الحصة',
+                ]);
+            }
+        }
     }
 
     /**

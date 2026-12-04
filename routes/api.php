@@ -1,0 +1,57 @@
+<?php
+
+use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\NotificationSettingsController;
+use App\Http\Controllers\Api\V1\ProgramController;
+use App\Http\Controllers\Api\V1\QuranController;
+use App\Http\Controllers\Api\V1\ServerController;
+use App\Http\Controllers\Api\V1\SessionController;
+use App\Http\Controllers\Api\V1\SessionStudentController;
+use App\Http\Controllers\Api\V1\StatisticsController;
+use App\Http\Controllers\Api\V1\StudentController;
+use Illuminate\Support\Facades\Route;
+
+Route::prefix('v1')->name('api.v1.')->group(function () {
+    Route::get('/server', [ServerController::class, 'show'])
+        ->middleware('throttle:60,1')
+        ->name('server');
+
+    Route::middleware('throttle:6,1')->group(function () {
+        Route::post('/auth/login', [AuthController::class, 'login'])->name('auth.login');
+        Route::post('/auth/forgot-password', [AuthController::class, 'forgotPassword'])->name('auth.forgot-password');
+    });
+
+    Route::middleware(['auth:sanctum', 'api.password-changed'])->group(function () {
+        Route::post('/auth/logout', [AuthController::class, 'logout'])->name('auth.logout');
+        Route::put('/auth/password', [AuthController::class, 'updatePassword'])->name('auth.password');
+        Route::get('/me', [AuthController::class, 'me'])->name('me');
+
+        Route::post('/me/push-tokens', [NotificationSettingsController::class, 'storePushToken'])->name('me.push-tokens.store');
+        Route::delete('/me/push-tokens', [NotificationSettingsController::class, 'destroyPushToken'])->name('me.push-tokens.destroy');
+        Route::get('/me/notification-preferences', [NotificationSettingsController::class, 'preferences'])->name('me.notification-preferences');
+        Route::put('/me/notification-preferences', [NotificationSettingsController::class, 'updatePreferences'])->name('me.notification-preferences.update');
+
+        Route::get('/quran/ahzab', [QuranController::class, 'ahzab'])->name('quran.ahzab');
+        Route::get('/programs', [ProgramController::class, 'index'])->name('programs.index');
+
+        Route::get('/sessions', [SessionController::class, 'index'])->name('sessions.index');
+        Route::get('/sessions/{session}', [SessionController::class, 'show'])->name('sessions.show');
+
+        Route::put('/sessions/{session}/attendances/{student}', [SessionStudentController::class, 'updateStatus'])
+            ->withTrashed()
+            ->name('sessions.attendances.update');
+        Route::put('/sessions/{session}/attendances/{student}/memorization', [SessionStudentController::class, 'updateMemorization'])
+            ->withTrashed()
+            ->name('sessions.attendances.memorization');
+        Route::put('/sessions/{session}/students/{student}/repetitions', [SessionStudentController::class, 'updateRepetitions'])
+            ->withTrashed()
+            ->name('sessions.students.repetitions');
+
+        Route::get('/students', [StudentController::class, 'index'])->name('students.index');
+        Route::get('/students/{student}', [StudentController::class, 'show'])
+            ->withTrashed()
+            ->name('students.show');
+
+        Route::get('/statistics/summary', [StatisticsController::class, 'summary'])->name('statistics.summary');
+    });
+});

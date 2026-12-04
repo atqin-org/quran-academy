@@ -2,10 +2,15 @@
 
 namespace App\Actions\Attendance;
 
+use App\Models\Attendance;
 use App\Models\Hizb;
 use App\Models\ProgramSession;
 use App\Models\Student;
+use App\Models\Thoman;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 
 class RecordAttendanceAction
 {
@@ -14,59 +19,61 @@ class RecordAttendanceAction
      */
     private const CREDIT_DEDUCTING_STATUSES = ['present', 'absent', 'late_excused', 'kicked'];
 
-    public function execute(
-        ProgramSession $session,
-        Student $student,
-        string $status,
-        $hizb_id = null,
-        $thoman_id = null,
-        $excusedReason = null,
-        ?string $memorizationRating = null,
-        ?string $memorizationRemark = null
-    ) {
+    /**
+     * Statuses for which memorization (حفظ) can be recorded and advances the student's envelope.
+     */
+    public const MEMORIZATION_STATUSES = ['present', 'late_excused'];
+
+    /**
+     * Attendance columns a caller may write besides the status.
+     */
+    private const ATTRIBUTE_KEYS = ['hizb_id', 'thoman_id', 'excusedReason', 'memorization_rating', 'memorization_remark'];
+
+    private const MEMORIZATION_KEYS = ['hizb_id', 'thoman_id', 'memorization_rating', 'memorization_remark'];
+
+    /**
+     * Record or change a student's status for a session.
+     *
+     * Only the keys present in $attributes are written; omitted columns keep
+     * their stored value (pass an explicit null to clear one).
+     *
+     * @param  array{hizb_id?:int|null, thoman_id?:int|null, excusedReason?:string|null, memorization_rating?:string|null, memorization_remark?:string|null}  $attributes
+     */
+    public function execute(ProgramSession $session, Student $student, string $status, array $attributes = []): Attendance
+    {
+        $attributes = Arr::only($attributes, self::ATTRIBUTE_KEYS);
+
         try {
-            // Get existing attendance to check previous status
-            $existingAttendance = $session->attendances()
-                ->where('student_id', $student->id)
-                ->first();
+            return DB::transaction(function () use ($session, $student, $status, $attributes) {
+                $previousStatus = $session->attendances()
+                    ->where('student_id', $student->id)
+                    ->value('status');
 
-            $previousStatus = $existingAttendance?->status;
+                $attendance = $session->attendances()->updateOrCreate(
+                    ['student_id' => $student->id],
+                    ['status' => $status, 'group_id' => $student->group_id] + $attributes,
+                );
 
-            $attendance = $session->attendances()->updateOrCreate(
-                ['student_id' => $student->id],
-                [
-                    'status' => $status,
-                    'hizb_id' => $hizb_id,
-                    'thoman_id' => $thoman_id,
-                    'excusedReason' => $excusedReason,
-                    'group_id' => $student->group_id,
-                    'memorization_rating' => $memorizationRating,
-                    'memorization_remark' => $memorizationRemark,
-                ]
-            );
+                $creditDeducted = $this->handleCreditDeduction($session, $student, $status, $previousStatus);
 
-            // Handle credit deduction
-            $creditDeducted = $this->handleCreditDeduction($session, $student, $status, $previousStatus);
-
-            // Update student's last hizb for current direction if present and hizb is recorded
-            if ($status === 'present' && $hizb_id) {
-                $hizb = Hizb::find($hizb_id);
-                if ($hizb) {
-                    $student->updateLastHizbForCurrentDirection($hizb->number);
+                if (array_key_exists('hizb_id', $attributes)) {
+                    $this->advanceEnvelope($student, $attendance);
                 }
-            }
 
-            Log::info('Attendance saved/updated', [
-                'id' => $attendance->id,
-                'student_id' => $student->id,
-                'status' => $attendance->status,
-                'hizb_id' => $attendance->hizb_id,
-                'thoman_id' => $attendance->thoman_id,
-                'excusedReason' => $attendance->excusedReason,
-                'credit_deducted' => $creditDeducted,
-            ]);
+                $session->markCompleted();
 
-            return $attendance;
+                Log::info('Attendance saved/updated', [
+                    'id' => $attendance->id,
+                    'student_id' => $student->id,
+                    'status' => $attendance->status,
+                    'hizb_id' => $attendance->hizb_id,
+                    'thoman_id' => $attendance->thoman_id,
+                    'excusedReason' => $attendance->excusedReason,
+                    'credit_deducted' => $creditDeducted,
+                ]);
+
+                return $attendance;
+            });
         } catch (\Throwable $e) {
             Log::error('Failed to record attendance', [
                 'session_id' => $session->id,
@@ -75,6 +82,74 @@ class RecordAttendanceAction
             ]);
 
             throw $e;
+        }
+    }
+
+    /**
+     * Record memorization (حفظ) on an existing attendance row without touching its status.
+     *
+     * @param  array{hizb_id?:int|null, thoman_id?:int|null, memorization_rating?:string|null, memorization_remark?:string|null}  $attributes
+     *
+     * @throws ValidationException
+     */
+    public function recordMemorization(ProgramSession $session, Student $student, array $attributes): Attendance
+    {
+        $attributes = Arr::only($attributes, self::MEMORIZATION_KEYS);
+
+        $attendance = $session->attendances()->where('student_id', $student->id)->first();
+
+        if (! $attendance || ! in_array($attendance->status, self::MEMORIZATION_STATUSES, true)) {
+            throw ValidationException::withMessages([
+                'status' => 'يجب تسجيل الطالب حاضرًا قبل تسجيل الحفظ',
+            ]);
+        }
+
+        $this->guardThomanBelongsToHizb($attributes['hizb_id'] ?? null, $attributes['thoman_id'] ?? null);
+
+        return DB::transaction(function () use ($session, $student, $attendance, $attributes) {
+            $attendance->update($attributes);
+
+            if (array_key_exists('hizb_id', $attributes)) {
+                $this->advanceEnvelope($student, $attendance);
+            }
+
+            $session->markCompleted();
+
+            return $attendance;
+        });
+    }
+
+    /**
+     * Push the student's memorized envelope forward to this attendance's hizb.
+     */
+    private function advanceEnvelope(Student $student, Attendance $attendance): void
+    {
+        if (! $attendance->hizb_id || ! in_array($attendance->status, self::MEMORIZATION_STATUSES, true)) {
+            return;
+        }
+
+        $hizbNumber = Hizb::query()->whereKey($attendance->hizb_id)->value('number');
+
+        if ($hizbNumber !== null) {
+            $student->updateLastHizbForCurrentDirection((int) $hizbNumber);
+        }
+    }
+
+    /**
+     * @throws ValidationException
+     */
+    private function guardThomanBelongsToHizb(int|string|null $hizbId, int|string|null $thomanId): void
+    {
+        if ($thomanId === null) {
+            return;
+        }
+
+        $thomanHizbId = Thoman::query()->whereKey($thomanId)->value('hizb_id');
+
+        if ($hizbId === null || (int) $thomanHizbId !== (int) $hizbId) {
+            throw ValidationException::withMessages([
+                'thoman_id' => 'الثمن لا ينتمي إلى الحزب المختار',
+            ]);
         }
     }
 

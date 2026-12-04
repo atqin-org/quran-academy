@@ -5,12 +5,10 @@ namespace App\Http\Controllers;
 use App\Actions\Attendance\RecordAttendanceAction;
 use App\Actions\Repetition\RecordRepetitionsAction;
 use App\Http\Requests\StoreRepetitionsRequest;
-use App\Models\Attendance;
 use App\Models\Group;
 use App\Models\Hizb;
 use App\Models\Program;
 use App\Models\ProgramSession;
-use App\Models\Repetition;
 use App\Models\Student;
 use App\Models\Thoman;
 use Carbon\Carbon;
@@ -23,49 +21,36 @@ use Inertia\Inertia;
 class ProgramSessionController extends Controller
 {
     /**
-     * Recent memorization + repetition activities for a student, merged by date.
+     * Reject a student who is not on this session's roster.
      *
-     * @return array<int, array<string, mixed>>
+     * @throws ValidationException
      */
-    private function recentActivitiesFor(Student $student): array
+    private function ensureOnRoster(ProgramSession $session, Student $student, string $field = 'student_id'): void
     {
-        $memorizations = Attendance::query()
-            ->where('student_id', $student->id)
-            ->whereNotNull('hizb_id')
-            ->with(['session', 'hizb', 'thoman'])
-            ->latest('id')
-            ->limit(5)
-            ->get()
-            ->map(fn ($a) => [
-                'type' => 'memorization',
-                'date' => optional($a->session?->session_date)->format('Y-m-d'),
-                'hizb_number' => $a->hizb?->number,
-                'thoman_number' => $a->thoman?->number,
-                'rating' => $a->memorization_rating,
-                'count' => null,
-            ]);
+        if (! $session->hasOnRoster($student)) {
+            throw ValidationException::withMessages([$field => 'الطالب غير مسجل في هذه الحصة']);
+        }
+    }
 
-        $repetitions = Repetition::query()
-            ->where('student_id', $student->id)
-            ->with(['session', 'hizb', 'thumns'])
-            ->latest('id')
-            ->limit(5)
-            ->get()
-            ->map(fn ($r) => [
-                'type' => 'repetition',
-                'date' => optional($r->session?->session_date)->format('Y-m-d'),
-                'hizb_number' => $r->hizb?->number,
-                'thoman_number' => null,
-                'rating' => $r->overall_rating,
-                'count' => $r->thumns->count(),
-            ]);
+    /**
+     * Pick only the attendance columns the request actually sent, so omitted
+     * fields keep their stored value instead of being nulled.
+     *
+     * @param  array<string, mixed>  $input
+     * @param  array<string, string>  $map  request key => attendance column
+     * @return array<string, mixed>
+     */
+    private function sentAttendanceAttributes(array $input, array $map): array
+    {
+        $attributes = [];
 
-        return $memorizations
-            ->concat($repetitions)
-            ->sortByDesc('date')
-            ->take(10)
-            ->values()
-            ->all();
+        foreach ($map as $requestKey => $column) {
+            if (array_key_exists($requestKey, $input)) {
+                $attributes[$column] = $input[$requestKey];
+            }
+        }
+
+        return $attributes;
     }
 
     /**
@@ -138,16 +123,9 @@ class ProgramSessionController extends Controller
     {
         $this->authorizeSessionAccess($session);
 
-        $session->update(['status' => 'completed']);
-
         $program = $session->program;
 
-        // Get IDs of students who already have attendance records for this session
-        // This ensures historical records are preserved even if students left/deleted/moved
-        $studentsWithAttendance = $session->attendances()->pluck('student_id')->toArray();
-
-        // Build query for current students in this class (club + category)
-        $studentsQuery = Student::withTrashed()
+        $studentsQuery = $session->rosterQuery()
             ->with([
                 'category',
                 'club',
@@ -162,26 +140,7 @@ class ProgramSessionController extends Controller
                 'repetitions' => function ($q) use ($session) {
                     $q->where('session_id', $session->id)->with(['hizb', 'thumns.thoman']);
                 },
-            ])
-            ->where(function ($query) use ($program, $studentsWithAttendance) {
-                // Include current ACTIVE students matching program criteria
-                $query->where(function ($q) use ($program) {
-                    $q->whereNull('deleted_at')
-                        ->where('club_id', $program->club_id)
-                        ->where('category_id', $program->category_id);
-
-                    // If program targets a specific group, filter by that group
-                    if ($program->group_id) {
-                        $q->where('group_id', $program->group_id);
-                    }
-                });
-
-                // Also include any students with existing attendance records (historical)
-                // These may be trashed/moved students — withTrashed() on the outer query allows them through
-                if (! empty($studentsWithAttendance)) {
-                    $query->orWhereIn('id', $studentsWithAttendance);
-                }
-            });
+            ]);
 
         $students = $studentsQuery->orderBy('first_name')->get();
 
@@ -262,7 +221,7 @@ class ProgramSessionController extends Controller
                         'result' => $t->result,
                     ])->values(),
                     'tested_hizbs' => $s->testedHizbs()->all(),
-                    'recent_activities' => $this->recentActivitiesFor($s),
+                    'recent_activities' => $s->recentActivities(),
                 ];
             }),
             'attendees' => $students->map(fn ($s) => [
@@ -431,15 +390,18 @@ class ProgramSessionController extends Controller
                 'thoman_id' => 'nullable|exists:athman,id',
                 'excusedReason' => 'nullable|string|max:255',
             ]);
-            $student = Student::findOrFail($request->student_id);
+            $student = Student::withTrashed()->findOrFail($request->student_id);
+            $this->ensureOnRoster($session, $student);
 
             (new RecordAttendanceAction)->execute(
                 $session,
                 $student,
                 $request->status,
-                $request->hizb_id,
-                $request->thoman_id,
-                $request->excusedReason,
+                $this->sentAttendanceAttributes($request->all(), [
+                    'hizb_id' => 'hizb_id',
+                    'thoman_id' => 'thoman_id',
+                    'excusedReason' => 'excusedReason',
+                ]),
             );
 
             // Log attendance recording
@@ -498,17 +460,20 @@ class ProgramSessionController extends Controller
                     continue;
                 }
 
-                $student = Student::findOrFail($record['student_id']);
+                $student = Student::withTrashed()->findOrFail($record['student_id']);
+                $this->ensureOnRoster($session, $student);
 
                 (new RecordAttendanceAction)->execute(
                     $session,
                     $student,
                     $record['status'],
-                    $record['hizb_id'] ?? null,
-                    $record['thoman_id'] ?? null,
-                    $record['reason'] ?? null,
-                    $record['memorization_rating'] ?? null,
-                    $record['memorization_remark'] ?? null,
+                    $this->sentAttendanceAttributes($record, [
+                        'hizb_id' => 'hizb_id',
+                        'thoman_id' => 'thoman_id',
+                        'reason' => 'excusedReason',
+                        'memorization_rating' => 'memorization_rating',
+                        'memorization_remark' => 'memorization_remark',
+                    ]),
                 );
 
                 $savedCount++;

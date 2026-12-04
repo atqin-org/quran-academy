@@ -283,3 +283,75 @@ it('extends attendance bulk to accept memorization_rating and memorization_remar
     expect($attendance->memorization_rating)->toBe('mid')
         ->and($attendance->memorization_remark)->toBe('ملاحظات الحفظ');
 });
+
+it('rejects repetitions for a student outside the session roster', function () {
+    ['user' => $user, 'session' => $session] = repetitionsScenario();
+    $outsider = Student::factory()->create([
+        'club_id' => Club::factory(),
+        'category_id' => Category::factory(),
+        'last_hizb_ascending' => 5,
+    ]);
+    $hizb = Hizb::where('number', 3)->first();
+
+    $this->actingAs($user)
+        ->from(route('sessions.attendance', $session))
+        ->post(route('sessions.recordRepetitionsBulk', $session), [
+            'student_id' => $outsider->id,
+            'sections' => [[
+                'hizb_id' => $hizb->id,
+                'tester_user_id' => $user->id,
+                'overall_rating' => 'good',
+                'thumns' => [],
+            ]],
+        ])
+        ->assertSessionHasErrors('student_id');
+
+    expect(Repetition::count())->toBe(0);
+});
+
+it('rejects a tester_student who is not on the session roster', function () {
+    ['user' => $user, 'session' => $session, 'student' => $student] = repetitionsScenario();
+    $outsider = Student::factory()->create([
+        'club_id' => Club::factory(),
+        'category_id' => Category::factory(),
+    ]);
+    $hizb = Hizb::where('number', 3)->first();
+
+    $this->actingAs($user)
+        ->from(route('sessions.attendance', $session))
+        ->post(route('sessions.recordRepetitionsBulk', $session), [
+            'student_id' => $student->id,
+            'sections' => [[
+                'hizb_id' => $hizb->id,
+                'tester_student_id' => $outsider->id,
+                'overall_rating' => 'good',
+                'thumns' => [],
+            ]],
+        ])
+        ->assertSessionHasErrors('sections.0.tester_student_id');
+
+    expect(Repetition::count())->toBe(0);
+});
+
+it('accepts a classmate on the roster as tester_student', function () {
+    ['user' => $user, 'session' => $session, 'student' => $student, 'club' => $club] = repetitionsScenario();
+    $classmate = Student::factory()->create([
+        'club_id' => $club->id,
+        'category_id' => $student->category_id,
+    ]);
+    $hizb = Hizb::where('number', 3)->first();
+
+    $this->actingAs($user)
+        ->post(route('sessions.recordRepetitionsBulk', $session), [
+            'student_id' => $student->id,
+            'sections' => [[
+                'hizb_id' => $hizb->id,
+                'tester_student_id' => $classmate->id,
+                'overall_rating' => 'good',
+                'thumns' => [],
+            ]],
+        ])
+        ->assertSessionHasNoErrors();
+
+    expect(Repetition::first()->tester_student_id)->toBe($classmate->id);
+});
