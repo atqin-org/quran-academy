@@ -80,8 +80,11 @@ function markAttendance(ProgramSession $session, Student $student, string $statu
  * @param  list<int>|null  $groupIds
  * @return list<GroupAttendanceSheetExport>
  */
-function attendanceSheets(string $layout = GroupAttendanceExport::LAYOUT_PER_GROUP, ?array $groupIds = null): array
-{
+function attendanceSheets(
+    string $layout = GroupAttendanceExport::LAYOUT_PER_GROUP,
+    ?array $groupIds = null,
+    string $sort = GroupAttendanceExport::SORT_NAME,
+): array {
     return (new GroupAttendanceExport(
         test()->club,
         test()->category,
@@ -89,6 +92,7 @@ function attendanceSheets(string $layout = GroupAttendanceExport::LAYOUT_PER_GRO
         Carbon::parse('2026-03-31'),
         $layout,
         $groupIds,
+        $sort,
     ))->sheets();
 }
 
@@ -148,6 +152,7 @@ it('validates the export parameters', function (array $query, string $errorKey) 
     'to before from' => [['from' => '2026-03-10', 'to' => '2026-03-01'], 'to'],
     'missing layout' => [['layout' => null], 'layout'],
     'unknown layout' => [['layout' => 'by_teacher'], 'layout'],
+    'unknown sort' => [['sort' => 'by_age'], 'sort'],
     'group ids not a list' => [['group_ids' => 'all'], 'group_ids'],
     'unknown group' => [['group_ids' => [999999]], 'group_ids.0'],
 ]);
@@ -324,6 +329,58 @@ it('builds a single sheet with a group column', function () {
             [2, 'سليم الطالب', '—', null, 0, 0, 0, 0, 0],
             [3, 'طارق الطالب', 'ب', 'غ', 0, 1, 0, 0, 0],
         ]);
+});
+
+it('orders students by presence when asked, most present first', function () {
+    $ahmed = attendanceStudent('أحمد', $this->groupA);
+    $bassem = attendanceStudent('باسم', $this->groupA);
+    $jamal = attendanceStudent('جمال', $this->groupA);
+    $dawud = attendanceStudent('داود', $this->groupA);
+
+    $first = attendanceSession($this->classProgram, '2026-03-03');
+    $second = attendanceSession($this->classProgram, '2026-03-10');
+
+    markAttendance($first, $ahmed, 'absent', $this->groupA);
+    markAttendance($first, $bassem, 'present', $this->groupA);
+    markAttendance($second, $bassem, 'late_excused', $this->groupA);
+    markAttendance($first, $jamal, 'present', $this->groupA);
+    markAttendance($second, $jamal, 'present', $this->groupA);
+    markAttendance($first, $dawud, 'present', $this->groupA);
+
+    $names = fn (string $sort) => array_column(
+        attendanceSheets(GroupAttendanceExport::LAYOUT_PER_GROUP, [$this->groupA->id], $sort)[0]->rows(),
+        1
+    );
+
+    expect($names(GroupAttendanceExport::SORT_NAME))
+        ->toBe(['أحمد الطالب', 'باسم الطالب', 'جمال الطالب', 'داود الطالب'])
+        ->and($names(GroupAttendanceExport::SORT_PRESENCE))
+        ->toBe(['جمال الطالب', 'باسم الطالب', 'داود الطالب', 'أحمد الطالب']);
+});
+
+it('keeps students with equal presence in alphabetical order and renumbers the rows', function () {
+    $ahmed = attendanceStudent('أحمد', $this->groupA);
+    attendanceStudent('باسم', $this->groupA);
+    $jamal = attendanceStudent('جمال', $this->groupA);
+
+    $session = attendanceSession($this->classProgram, '2026-03-03');
+    markAttendance($session, $jamal, 'present', $this->groupA);
+    markAttendance($session, $ahmed, 'excused', $this->groupA);
+
+    $rows = attendanceSheets(GroupAttendanceExport::LAYOUT_PER_GROUP, [$this->groupA->id], GroupAttendanceExport::SORT_PRESENCE)[0]->rows();
+
+    expect($rows)->toBe([
+        [1, 'جمال الطالب', 'ح', 1, 0, 0, 0, 0],
+        [2, 'أحمد الطالب', 'ع', 0, 0, 1, 0, 0],
+        [3, 'باسم الطالب', null, 0, 0, 0, 0, 0],
+    ]);
+});
+
+it('accepts the presence order on the endpoint', function () {
+    $this->actingAs($this->admin)
+        ->get(attendanceExportUrl(['sort' => 'presence']))
+        ->assertOk()
+        ->assertDownload();
 });
 
 it('limits the single sheet to the selected groups', function () {
