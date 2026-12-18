@@ -86,6 +86,40 @@ class SessionStudentController extends Controller
      *
      * @throws ValidationException
      */
+    /**
+     * Clear a status
+     *
+     * Undoes a status picked by mistake: the student goes back to "not recorded" and the
+     * session credit the status took is returned. Refused once memorization or repetition
+     * is recorded for the student in this session. Clearing a student with no status is not an error.
+     */
+    #[PathParameter('session', 'Session id.', example: 157)]
+    #[PathParameter('student', 'Student id, from the session sheet.', example: 1)]
+    #[Response(422, 'Memorization or repetition is already recorded, or the student is not on the roster.', examples: [
+        ['message' => 'لا يمكن إلغاء الحالة بعد تسجيل الحفظ أو التكرار. غيّر الحالة بدلًا من ذلك.', 'errors' => ['status' => ['لا يمكن إلغاء الحالة بعد تسجيل الحفظ أو التكرار. غيّر الحالة بدلًا من ذلك.']]],
+    ])]
+    public function clearStatus(Request $request, ProgramSession $session, Student $student): SessionStudentResource
+    {
+        $this->authorizeSheet($request, $session, $student);
+
+        if ((new RecordAttendanceAction)->clear($session, $student)) {
+            activity('attendance')
+                ->performedOn($session)
+                ->causedBy($request->user())
+                ->event('cleared')
+                ->withProperties([
+                    'student_id' => $student->id,
+                    'student_name' => $student->first_name.' '.$student->last_name,
+                    'session_id' => $session->id,
+                    'session_date' => $session->session_date?->format('Y-m-d'),
+                    'source' => 'api',
+                ])
+                ->log("تم إلغاء تسجيل الحضور: {$student->first_name}");
+        }
+
+        return $this->sheetStudent($session, $student);
+    }
+
     #[PathParameter('session', 'Session id.', example: 157)]
     #[PathParameter('student', 'Student id, from the session sheet.', example: 1)]
     #[Response(422, 'No present / late status yet, thumn outside the hizb, or the student is not on the roster.', examples: [

@@ -33,7 +33,8 @@ type MutationBase = {
 /** A change waiting to be sent. */
 export type Mutation = MutationBase &
   (
-    | { kind: 'status'; status: AttendanceStatus; reason: string | null }
+    /** A null status clears what was recorded: the student goes back to "not recorded". */
+    | { kind: 'status'; status: AttendanceStatus | null; reason: string | null }
     | { kind: 'memorization'; input: MemorizationInput }
     | { kind: 'repetitions'; sections: RepetitionSectionInput[] }
   );
@@ -139,7 +140,9 @@ function sameTarget(a: Pick<Mutation, 'kind' | 'accountId' | 'sessionId' | 'stud
 function send(api: Api, mutation: Mutation): Promise<ApiSessionStudent> {
   switch (mutation.kind) {
     case 'status':
-      return api.setStatus(mutation.sessionId, mutation.studentId, mutation.status, mutation.reason);
+      return mutation.status === null
+        ? api.clearStatus(mutation.sessionId, mutation.studentId)
+        : api.setStatus(mutation.sessionId, mutation.studentId, mutation.status, mutation.reason);
     case 'memorization':
       return api.setMemorization(mutation.sessionId, mutation.studentId, mutation.input);
     case 'repetitions':

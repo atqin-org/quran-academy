@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Actions\Payment\RecordPaymentAction;
 use App\Notifications\Registry;
 use App\Services\VersionChecker;
 use Illuminate\Http\Request;
@@ -38,6 +39,7 @@ class HandleInertiaRequests extends Middleware
             ],
             'notifications' => fn () => $this->buildNotifications($request),
             'version' => fn () => app(VersionChecker::class)->summary(),
+            'insuranceFee' => RecordPaymentAction::INSURANCE_VALUE,
             'flash' => fn () => [
                 'success' => $request->session()->get('success'),
                 'error' => $request->session()->get('error'),

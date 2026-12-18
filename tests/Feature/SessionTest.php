@@ -472,6 +472,49 @@ it('leaves a canceled session canceled when attendance is written', function () 
     expect($session->fresh()->status)->toBe('canceled');
 });
 
+it('clears a saved status in a bulk save and gives the credit back', function () {
+    ['user' => $user, 'session' => $session, 'student' => $student] = attendanceScenario();
+
+    $this->actingAs($user)->post(route('sessions.recordAttendanceBulk', $session), [
+        'attendance' => [['student_id' => $student->id, 'status' => 'present']],
+    ])->assertSessionHas('success');
+    expect($student->fresh()->sessions_credit)->toBe(9);
+
+    $this->actingAs($user)->post(route('sessions.recordAttendanceBulk', $session), [
+        'attendance' => [['student_id' => $student->id, 'status' => '', 'clear' => true]],
+    ])->assertSessionHas('success');
+
+    $this->assertDatabaseMissing('attendances', ['session_id' => $session->id, 'student_id' => $student->id]);
+    expect($student->fresh()->sessions_credit)->toBe(10);
+});
+
+it('leaves a saved status alone when a bulk save sends no status without asking to clear', function () {
+    ['user' => $user, 'session' => $session, 'student' => $student] = attendanceScenario();
+    Attendance::create(['session_id' => $session->id, 'student_id' => $student->id, 'status' => 'absent']);
+
+    $this->actingAs($user)->post(route('sessions.recordAttendanceBulk', $session), [
+        'attendance' => [['student_id' => $student->id, 'status' => '']],
+    ])->assertSessionHas('success');
+
+    $this->assertDatabaseHas('attendances', ['session_id' => $session->id, 'student_id' => $student->id, 'status' => 'absent']);
+});
+
+it('does not clear a status in a bulk save once memorization is recorded', function () {
+    ['user' => $user, 'session' => $session, 'student' => $student] = attendanceScenario();
+    Attendance::create([
+        'session_id' => $session->id,
+        'student_id' => $student->id,
+        'status' => 'present',
+        'memorization_rating' => 'great',
+    ]);
+
+    $this->actingAs($user)->post(route('sessions.recordAttendanceBulk', $session), [
+        'attendance' => [['student_id' => $student->id, 'status' => '', 'clear' => true]],
+    ])->assertSessionHas('error', 'لا يمكن إلغاء الحالة بعد تسجيل الحفظ أو التكرار. غيّر الحالة بدلًا من ذلك.');
+
+    $this->assertDatabaseHas('attendances', ['session_id' => $session->id, 'student_id' => $student->id, 'status' => 'present']);
+});
+
 it('keeps the memorization rating when bulk save omits memorization fields', function () {
     ['user' => $user, 'session' => $session, 'student' => $student] = attendanceScenario();
 

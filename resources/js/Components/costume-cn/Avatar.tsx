@@ -1,5 +1,6 @@
 import BoringAvatar from "boring-avatars";
 import { Hashvatar } from "hashvatar/react";
+import { nameTint } from "@/lib/domain";
 import { cn } from "@/lib/utils";
 import {
     AvatarStyle,
@@ -146,7 +147,8 @@ const Avatar: React.FC<AvatarProps> = ({ user, size = "sm", className }) => {
     return (
         <div
             className={cn(
-                "flex-shrink-0 flex items-center justify-center rounded-lg bg-subtle-strong text-fg-secondary font-semibold",
+                "flex-shrink-0 flex items-center justify-center rounded-lg font-semibold",
+                nameTint(fullName),
                 sizeClasses[size],
                 className,
             )}

@@ -49,6 +49,9 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::put('/sessions/{session}/attendances/{student}', [SessionStudentController::class, 'updateStatus'])
             ->withTrashed()
             ->name('sessions.attendances.update');
+        Route::delete('/sessions/{session}/attendances/{student}', [SessionStudentController::class, 'clearStatus'])
+            ->withTrashed()
+            ->name('sessions.attendances.clear');
         Route::put('/sessions/{session}/attendances/{student}/memorization', [SessionStudentController::class, 'updateMemorization'])
             ->withTrashed()
             ->name('sessions.attendances.memorization');

@@ -13,7 +13,7 @@ import { tabsFor } from '@/lib/roles';
 import { useAuth } from '@/store/auth-store';
 
 export default function TabsLayout() {
-  const { ready, account, signOut } = useAuth();
+  const { ready, account, api, signOut, updateUser } = useAuth();
   const tablet = useIsTablet();
   const router = useRouter();
   const pathname = usePathname();
@@ -27,6 +27,16 @@ export default function TabsLayout() {
     opened.current = accountId;
     if (home === 'payments' && pathname === '/') router.replace('/payments');
   }, [accountId, home, pathname, router]);
+
+  // The name, role and profile picture can change on the website: fetch them once per launch.
+  const refreshed = useRef<string | null>(null);
+  useEffect(() => {
+    if (!accountId || !api || refreshed.current === accountId) return;
+    refreshed.current = accountId;
+    api.me().then(updateUser, () => {
+      // Offline: what was saved at sign-in stays.
+    });
+  }, [accountId, api, updateUser]);
 
   // An account saved before the club's server was updated, or one on a server that was
   // rolled back: say so instead of showing screens the server cannot fill.

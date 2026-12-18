@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Actions\Payment\RecordPaymentAction;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\ListGroupsRequest;
 use App\Models\Category;
@@ -45,6 +46,12 @@ class StudentOptionsController extends Controller
                 'name' => $category->name,
                 'gender' => $category->gender,
             ])->values(),
+            /**
+             * Yearly insurance fee in DZD, charged when a student is registered with insurance.
+             *
+             * @example 300
+             */
+            'insurance_fee' => RecordPaymentAction::INSURANCE_VALUE,
         ]]);
     }
 

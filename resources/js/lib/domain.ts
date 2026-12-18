@@ -63,6 +63,28 @@ export function memorizedHizbs(lastAscending?: number | null, lastDescending?: n
 const NUMBER = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 
 /** 1500 → "1,500 د.ج" */
+/** A decorative colour for something that carries a category: green, blue, orange or red. */
+export type Accent = "success" | "info" | "warning" | "danger";
+
+/** Soft surface and matching text, for an icon chip or initials. */
+export const ACCENT: Record<Accent, { chip: string; bar: string; text: string }> = {
+    success: { chip: "bg-success-soft text-success-fg", bar: "bg-success", text: "text-success-fg" },
+    info: { chip: "bg-info-soft text-info-fg", bar: "bg-info", text: "text-info-fg" },
+    warning: { chip: "bg-warning-soft text-warning-fg", bar: "bg-warning", text: "text-warning-fg" },
+    danger: { chip: "bg-danger-soft text-danger-fg", bar: "bg-danger", text: "text-danger-fg" },
+};
+
+const NAME_TINTS = [ACCENT.info.chip, ACCENT.success.chip, ACCENT.warning.chip, "bg-subtle-strong text-fg-secondary"];
+
+/** The same soft colour for the same name every time, so a person is easy to spot in a list. Never red. */
+export function nameTint(name: string): string {
+    let sum = 0;
+    for (const letter of name.trim()) {
+        sum = (sum * 31 + letter.codePointAt(0)!) % 9973;
+    }
+    return NAME_TINTS[sum % NAME_TINTS.length];
+}
+
 export function money(value: number | string | null | undefined): string {
     return `${NUMBER.format(Number(value ?? 0))} د.ج`;
 }

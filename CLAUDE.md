@@ -425,7 +425,8 @@ This block is hand-maintained — keep edits minimal and outside the `<laravel-b
 - Rating values are `great | good | mid | bad | not_memorized` (Arabic display: `جيد جدا / جيد / متوسط / ضعيف / لم يحفظ`).
 - Colour is a small signal (text, icon or dot) on a grey surface, always with a word or icon next to it. Use the `rating-*`, `present`/`absent`/`excused`/`late`/`kicked`, `success`/`danger`/`warning`/`info` and `progress-*` tokens.
 - Color mapping: **great → green**, **good → neutral**, **mid → orange**, **bad → red**, **not_memorized → muted grey**.
-- **Progress bars**: memorization (`حفظ`) = `progress-hifdh` (ink); repetition (`تكرار`) = `progress-tikrar` (grey).
+- **Progress bars**: memorization (`حفظ`) = `progress-hifdh` (green); repetition (`تكرار`) = `progress-tikrar` (blue).
+- **Accents** (added 2026-12-18 at the owner's request, for a little colour): an icon or initials may sit on a soft tint (`bg-success-soft`, `bg-info-soft`, `bg-warning-soft`, `bg-danger-soft`; `toneColor(theme, tone).soft` on mobile). Green is for memorization and money, blue for repetition and people, orange for attendance, red for what needs attention. Use `ACCENT` and `nameTint()` from `lib/domain.ts`; the tint is decoration and never the only signal.
 - Pages that have not been redesigned yet still use the old emerald/amber/red classes; replace them when you restyle the page, not before.
 - **Aggregated indicator dots** (e.g. on the `تكرار` row button) use the "all-or-amber" rule: green only when **every** rated section is `good`, red only when **every** rated section is `bad`, anything else (mixed or any `mid`) is amber.
 

@@ -46,6 +46,7 @@ function growEnvelope(memorization: ApiMemorization, hizbNumber: number): ApiMem
 function applyOne(student: ApiSessionStudent, mutation: Mutation, ahzab: ApiHizb[]): ApiSessionStudent {
   switch (mutation.kind) {
     case 'status':
+      if (mutation.status === null) return { ...student, attendance: null };
       return {
         ...student,
         attendance: {
@@ -123,10 +124,13 @@ export function applyPending(sheet: ApiSessionSheet, pending: Mutation[], ahzab:
 export function recordedCount(session: ApiSession, sheet: ApiSessionSheet | null, pending: Mutation[]): number {
   const statuses = pending.filter((mutation) => mutation.sessionId === session.id && mutation.kind === 'status');
   const fromServer = session.attendance_count ?? 0;
+  const clearing = statuses.some((mutation) => mutation.kind === 'status' && mutation.status === null);
   if (sheet) {
-    // A status is never removed, so whichever of the list and the sheet is fresher has the higher count.
     const onSheet = applyPending(sheet, statuses, []).students.filter((student) => student.attendance).length;
-    return Math.max(fromServer, onSheet);
+    // Statuses are mostly added, so the fresher of the list and the sheet has the higher count.
+    // A queued clear lowers it, and then only the sheet knows.
+    return clearing ? onSheet : Math.max(fromServer, onSheet);
   }
-  return fromServer + new Set(statuses.map((mutation) => mutation.studentId)).size;
+  const added = statuses.filter((mutation) => mutation.kind === 'status' && mutation.status !== null);
+  return fromServer + new Set(added.map((mutation) => mutation.studentId)).size;
 }

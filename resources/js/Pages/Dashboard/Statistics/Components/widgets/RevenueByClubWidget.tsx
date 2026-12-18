@@ -13,6 +13,7 @@ export default function RevenueByClubWidget({ statistics }: { statistics: Statis
     return (
         <BarList
             format={money}
+            accent="success"
             items={clubs.map((club) => ({ key: club.club_id, label: club.club_name, value: Number(club.total) }))}
         />
     );

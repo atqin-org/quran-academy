@@ -49,7 +49,7 @@ it('registers a student with a guardian and insurance', function () {
         ->assertJsonPath('data.subscription.monthly_fee', 1000)
         ->assertJsonPath('data.subscription.last_payment.type', 'ins');
 
-    $this->assertDatabaseHas('payments', ['type' => 'ins', 'value' => 200, 'user_id' => $this->assistant->id]);
+    $this->assertDatabaseHas('payments', ['type' => 'ins', 'value' => 300, 'user_id' => $this->assistant->id]);
 });
 
 it('refuses a student who is already registered, even archived', function (bool $archived, string $message) {
@@ -137,7 +137,8 @@ it('lists the clubs and categories the user can pick', function () {
         ->assertOk()
         ->assertJsonPath('data.clubs', [['id' => $this->club->id, 'name' => $this->club->name, 'category_ids' => [$this->category->id]]])
         ->assertJsonCount(1, 'data.categories')
-        ->assertJsonPath('data.categories.0.id', $this->category->id);
+        ->assertJsonPath('data.categories.0.id', $this->category->id)
+        ->assertJsonPath('data.insurance_fee', 300);
 });
 
 it('lists the active groups of a class', function () {

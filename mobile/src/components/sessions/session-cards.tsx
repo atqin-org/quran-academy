@@ -9,17 +9,23 @@ import { ProgressBar } from '@/components/ui/progress';
 import { ltr, Txt } from '@/components/ui/txt';
 import { dateParts, timeRange, weekday, type SessionPhase } from '@/lib/labels';
 import { radius } from '@/theme/tokens';
+import { toneColor, type Tone } from '@/theme/tone';
 import { useTheme } from '@/theme/use-theme';
 
-export function DateTile({ date, raised = false }: { date: string; raised?: boolean }) {
+type DateTileProps = { date: string; raised?: boolean; tone?: Tone };
+
+/** Day and month. A tone tints it: green for the session running now, blue for ones to come. */
+export function DateTile({ date, raised = false, tone = 'neutral' }: DateTileProps) {
   const theme = useTheme();
   const { day, month } = dateParts(date);
+  const tint = toneColor(theme, tone);
+  const plain = tone === 'neutral';
   return (
-    <View style={[styles.tile, { backgroundColor: raised ? theme.background : theme.subtle }]}>
-      <Txt variant="numMd" lh={24} align="center">
+    <View style={[styles.tile, { backgroundColor: plain ? (raised ? theme.background : theme.subtle) : tint.soft }]}>
+      <Txt variant="numMd" lh={24} align="center" color={plain ? undefined : tint.text}>
         {day}
       </Txt>
-      <Txt size={12} lh={16} color={theme.fgMuted} align="center" numberOfLines={1}>
+      <Txt size={12} lh={16} color={plain ? theme.fgMuted : tint.text} align="center" numberOfLines={1}>
         {month}
       </Txt>
     </View>
@@ -87,7 +93,7 @@ export function SessionRow({ session, phase, recorded, showProgram = true, onPre
       style={styles.row}
       accessibilityLabel={`الجلسة ${session.id}، ${weekday(session.session_date)}، ${timeRange(session)}`}
       testID={`session-card-${session.id}`}>
-      <DateTile date={session.session_date} raised={live} />
+      <DateTile date={session.session_date} raised={live} tone={live ? 'success' : phase === 'past' ? 'neutral' : 'info'} />
       <View style={styles.fill}>
         <Txt variant="bodyLg" lh={24} weight={500} numberOfLines={1}>
           {`الجلسة ${session.id}`}

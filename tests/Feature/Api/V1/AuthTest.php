@@ -43,6 +43,7 @@ it('issues a token and returns the user on login', function () {
         ->assertJsonPath('user.id', $user->id)
         ->assertJsonPath('user.role', 'teacher')
         ->assertJsonPath('user.clubs.0.id', $club->id)
+        ->assertJsonPath('user.avatar', ['style' => 'initials', 'color' => null, 'variant' => null, 'mode' => null, 'tones' => null])
         ->assertJsonMissingPath('user.password');
 
     expect($user->tokens()->count())->toBe(1)

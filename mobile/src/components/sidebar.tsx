@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { hostOf } from '@/api/client';
 import { AccountSheet } from '@/components/sheets/account-sheet';
 import { AtharLogo } from '@/components/ui/athar-logo';
-import { Avatar } from '@/components/ui/avatar';
+import { UserAvatar } from '@/components/ui/user-avatar';
 import { Icon } from '@/components/ui/icon';
 import { Txt } from '@/components/ui/txt';
 import { APP_VERSION, clubLabel } from '@/lib/account';
@@ -61,14 +61,9 @@ export function Sidebar({ account }: { account: Account }) {
       ]}>
       <View style={styles.brand}>
         <AtharLogo height={40} color={theme.foreground} />
-        <View style={styles.fill}>
-          <Txt weight={600} numberOfLines={1}>
-            {account.serverName}
-          </Txt>
-          <Txt variant="bodyXs" color={theme.fgMuted}>
-            نظام النوادي القرآنية
-          </Txt>
-        </View>
+        <Txt variant="bodySm" color={theme.fgMuted} numberOfLines={1} style={styles.fill}>
+          نظام النوادي القرآنية
+        </Txt>
       </View>
 
       <Pressable
@@ -77,7 +72,7 @@ export function Sidebar({ account }: { account: Account }) {
         accessibilityRole="button"
         accessibilityLabel="إدارة الحسابات"
         testID="account-chip">
-        <Avatar name={name} />
+        <UserAvatar user={account.user} />
         <View style={styles.fill}>
           <Txt weight={600} numberOfLines={1}>
             {name}

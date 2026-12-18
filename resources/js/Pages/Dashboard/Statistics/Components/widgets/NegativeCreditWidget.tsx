@@ -16,6 +16,7 @@ export default function NegativeCreditWidget({ statistics }: { statistics: Stati
         <>
             <p className="text-body-sm text-fg-muted">{count} طالب برصيد سالب</p>
             <RankList
+                accent="danger"
                 students={students.map((student) => ({
                     id: student.id,
                     name: student.name,

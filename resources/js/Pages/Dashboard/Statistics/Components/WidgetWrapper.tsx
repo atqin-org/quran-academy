@@ -1,7 +1,7 @@
 import { ReactNode } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { EyeOff, GripVertical, MoreVertical } from "lucide-react";
+import { EyeOff, GripVertical, MoreVertical, type LucideIcon } from "lucide-react";
 import { Button } from "@/Components/ui/button";
 import {
     DropdownMenu,
@@ -13,9 +13,12 @@ import {
 import { cn } from "@/lib/utils";
 import { Widget } from "@/types";
 
+import { ACCENT, type Accent } from "@/lib/domain";
 interface WidgetWrapperProps {
     widget: Widget;
     title: string;
+    icon: LucideIcon;
+    accent: Accent;
     children: ReactNode;
     onToggleVisibility: (id: string) => void;
     isLoading: boolean;
@@ -25,6 +28,8 @@ interface WidgetWrapperProps {
 export default function WidgetWrapper({
     widget,
     title,
+    icon: Icon,
+    accent,
     children,
     onToggleVisibility,
     isLoading,
@@ -43,6 +48,11 @@ export default function WidgetWrapper({
             )}
         >
             <div className="flex items-center gap-1">
+                <span
+                    className={cn("me-2 flex size-8 shrink-0 items-center justify-center rounded-lg", ACCENT[accent].chip)}
+                >
+                    <Icon className="h-4 w-4" strokeWidth={1.75} aria-hidden />
+                </span>
                 <h2 className="min-w-0 flex-1 truncate text-h4 font-bold">{title}</h2>
                 <button
                     type="button"

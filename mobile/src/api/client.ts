@@ -190,6 +190,10 @@ export function createApi(baseUrl: string, token: string, onUnauthorized: () => 
         body: { status, reason },
       }),
 
+    /** Undoes a status picked by mistake. The server refuses once memorization or repetition is recorded. */
+    clearStatus: (sessionId: number, studentId: number) =>
+      data<ApiSessionStudent>(`/sessions/${sessionId}/attendances/${studentId}`, { method: 'DELETE' }),
+
     setMemorization: (
       sessionId: number,
       studentId: number,

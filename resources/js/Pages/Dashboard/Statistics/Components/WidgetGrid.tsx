@@ -58,6 +58,8 @@ export default function WidgetGrid({
                                 key={widget.id}
                                 widget={widget}
                                 title={definition.title}
+                                icon={definition.icon}
+                                accent={definition.accent}
                                 onToggleVisibility={onToggleVisibility}
                                 isLoading={isLoading}
                                 menuItems={definition.getMenuItems?.(statistics)}

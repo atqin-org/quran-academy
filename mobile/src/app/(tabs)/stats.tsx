@@ -17,6 +17,7 @@ import { RATING_LABEL, RATINGS, studentName, studentsCount } from '@/lib/labels'
 import { useAuth } from '@/store/auth-store';
 import { useCached } from '@/sync/hooks';
 import { cacheKey } from '@/sync/store';
+import { ratingColor } from '@/theme/tone';
 import { useTheme } from '@/theme/use-theme';
 
 const percent = (value: number | null) => (value === null ? '—' : `${Math.round(value)}%`);
@@ -64,9 +65,9 @@ export default function StatsScreen() {
       ) : (
         <>
           <View style={styles.metrics}>
-            <MetricCard icon="book" value={percent(data.memorization.average_percentage)} label="متوسط الحفظ" />
-            <MetricCard icon="repeat" value={percent(data.repetition.average_percentage)} label="متوسط التكرار" />
-            <MetricCard icon="userCheck" value={percent(data.attendance.rate)} label="متوسط الحضور" />
+            <MetricCard icon="book" tone="success" value={percent(data.memorization.average_percentage)} label="متوسط الحفظ" />
+            <MetricCard icon="repeat" tone="info" value={percent(data.repetition.average_percentage)} label="متوسط التكرار" />
+            <MetricCard icon="userCheck" tone="warning" value={percent(data.attendance.rate)} label="متوسط الحضور" />
           </View>
 
           <View style={tablet ? styles.columns : styles.stack}>
@@ -111,7 +112,7 @@ export default function StatsScreen() {
                       {RATING_LABEL[rating]}
                     </Txt>
                     <View style={styles.fill}>
-                      <ProgressBar percent={(ratings[rating] / highest) * 100} />
+                      <ProgressBar percent={(ratings[rating] / highest) * 100} color={ratingColor(theme, rating)} />
                     </View>
                     <Txt variant="numSm" align="end" style={styles.ratingCount}>
                       {ratings[rating]}
@@ -130,8 +131,8 @@ export default function StatsScreen() {
                     onPress={() => router.push({ pathname: '/student/[id]', params: { id: student.id } })}
                     style={styles.rank}
                     accessibilityRole="button">
-                    <View style={[styles.place, { backgroundColor: theme.subtle }]}>
-                      <Txt variant="numSm" align="center">
+                    <View style={[styles.place, { backgroundColor: index < 3 ? theme.successSoft : theme.subtle }]}>
+                      <Txt variant="numSm" align="center" color={index < 3 ? theme.successFg : undefined}>
                         {index + 1}
                       </Txt>
                     </View>
