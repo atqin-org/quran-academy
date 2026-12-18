@@ -3,6 +3,7 @@
 namespace App\Http\Resources\V1;
 
 use App\Models\Student;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -119,6 +120,22 @@ class StudentListItemResource extends JsonResource
              * @example good
              */
             'rating' => $this->latest_memorization_rating,
+            'credits' => [
+                /** Unlimited subscription: no credits are used. */
+                'unlimited' => $this->hasInfiniteSessions(),
+                /**
+                 * Remaining session credits; negative when payment is overdue. Null when unlimited.
+                 *
+                 * @example 7
+                 */
+                'remaining' => $this->hasInfiniteSessions() ? null : (int) $this->sessions_credit,
+            ],
+            /**
+             * When the latest payment was recorded. Only in `GET /payments/balances`.
+             *
+             * @example 2026-11-02
+             */
+            'last_payment_at' => $this->whenHas('last_payment_at', fn ($value) => $value ? Carbon::parse($value)->format('Y-m-d') : null),
         ];
     }
 }

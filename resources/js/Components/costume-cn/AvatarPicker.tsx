@@ -1,11 +1,10 @@
-import {
-    AvatarStyle,
-    BoringVariant,
-    HashvatarMode,
-    HashvatarTones,
-    TUser,
-} from "@/types";
+import { ReactNode, useId } from "react";
+import { Check } from "lucide-react";
+import Chip from "@/Components/shared/Chip";
+import { Button } from "@/Components/ui/button";
+import { Switch } from "@/Components/ui/switch";
 import { cn } from "@/lib/utils";
+import { AvatarStyle, BoringVariant, HashvatarMode, HashvatarTones, TUser } from "@/types";
 import Avatar from "./Avatar";
 
 interface AvatarPickerProps {
@@ -16,69 +15,45 @@ interface AvatarPickerProps {
     hashvatarMode: HashvatarMode | null;
     hashvatarAnimated: boolean;
     hashvatarTones: HashvatarTones | null;
-    onChange: (next: Partial<{
-        avatar_style: AvatarStyle;
-        avatar_color: string | null;
-        avatar_variant: BoringVariant | null;
-        hashvatar_mode: HashvatarMode | null;
-        hashvatar_animated: boolean;
-        hashvatar_tones: HashvatarTones | null;
-    }>) => void;
+    onChange: (
+        next: Partial<{
+            avatar_style: AvatarStyle;
+            avatar_color: string | null;
+            avatar_variant: BoringVariant | null;
+            hashvatar_mode: HashvatarMode | null;
+            hashvatar_animated: boolean;
+            hashvatar_tones: HashvatarTones | null;
+        }>
+    ) => void;
 }
 
-const styleTabs: { value: AvatarStyle; label: string }[] = [
+const STYLES: { value: AvatarStyle; label: string }[] = [
     { value: "initials", label: "الأحرف الأولى" },
     { value: "hashvatar", label: "هاش" },
     { value: "boring", label: "ملوّن" },
 ];
 
-const colorSwatches: string[] = [
-    "#ef4444",
-    "#f97316",
-    "#f59e0b",
-    "#eab308",
-    "#84cc16",
-    "#22c55e",
-    "#10b981",
-    "#14b8a6",
-    "#06b6d4",
-    "#3b82f6",
-    "#6366f1",
-    "#8b5cf6",
-    "#a855f7",
-    "#d946ef",
-    "#ec4899",
-    "#fde68a",
-    "#bbf7d0",
-    "#bae6fd",
-    "#e5e7eb",
-    "#000000",
+/** Colours a user can save for their avatar. They are stored as values, so they are not theme tokens. */
+const SWATCHES = [
+    "#ef4444", "#f97316", "#f59e0b", "#eab308", "#84cc16", "#22c55e", "#10b981", "#14b8a6", "#06b6d4", "#3b82f6",
+    "#6366f1", "#8b5cf6", "#a855f7", "#d946ef", "#ec4899", "#fde68a", "#bbf7d0", "#bae6fd", "#e5e7eb", "#000000",
 ];
 
-const boringVariants: BoringVariant[] = [
-    "beam",
-    "marble",
-    "pixel",
-    "sunset",
-    "ring",
-    "bauhaus",
+const VARIANTS: { value: BoringVariant; label: string }[] = [
+    { value: "beam", label: "Beam" },
+    { value: "marble", label: "Marble" },
+    { value: "pixel", label: "Pixel" },
+    { value: "sunset", label: "Sunset" },
+    { value: "ring", label: "Ring" },
+    { value: "bauhaus", label: "Bauhaus" },
 ];
 
-const boringVariantLabel: Record<BoringVariant, string> = {
-    beam: "Beam",
-    marble: "Marble",
-    pixel: "Pixel",
-    sunset: "Sunset",
-    ring: "Ring",
-    bauhaus: "Bauhaus",
-};
-
-const hashvatarModes: { value: HashvatarMode; label: string }[] = [
+const MODES: { value: HashvatarMode; label: string }[] = [
     { value: "gradient", label: "تدرّج" },
     { value: "dither", label: "نقاط" },
 ];
 
-const hashvatarTonesList: { value: HashvatarTones; label: string }[] = [
+const TONES: { value: HashvatarTones; label: string }[] = [
     { value: "auto", label: "تلقائي" },
     { value: "ocean", label: "محيط" },
     { value: "sunset", label: "غروب" },
@@ -88,7 +63,7 @@ const hashvatarTonesList: { value: HashvatarTones; label: string }[] = [
     { value: "mono", label: "أحادي" },
 ];
 
-const AvatarPicker: React.FC<AvatarPickerProps> = ({
+export default function AvatarPicker({
     user,
     style,
     color,
@@ -97,215 +72,153 @@ const AvatarPicker: React.FC<AvatarPickerProps> = ({
     hashvatarAnimated,
     hashvatarTones,
     onChange,
-}) => {
-    const setStyle = (s: AvatarStyle) =>
+}: AvatarPickerProps) {
+    const animatedId = useId();
+
+    const setStyle = (next: AvatarStyle) =>
         onChange({
-            avatar_style: s,
-            avatar_color: s === "initials" ? color : null,
-            avatar_variant: s === "boring" ? variant ?? "beam" : null,
-            hashvatar_mode: s === "hashvatar" ? hashvatarMode ?? "gradient" : null,
-            hashvatar_animated: s === "hashvatar" ? hashvatarAnimated : false,
-            hashvatar_tones: s === "hashvatar" ? hashvatarTones ?? "auto" : null,
+            avatar_style: next,
+            avatar_color: next === "initials" ? color : null,
+            avatar_variant: next === "boring" ? (variant ?? "beam") : null,
+            hashvatar_mode: next === "hashvatar" ? (hashvatarMode ?? "gradient") : null,
+            hashvatar_animated: next === "hashvatar" ? hashvatarAnimated : false,
+            hashvatar_tones: next === "hashvatar" ? (hashvatarTones ?? "auto") : null,
         });
 
-    const previewUser = {
-        ...user,
-        avatar_style: style,
-        avatar_color: color,
-        avatar_variant: variant,
-        hashvatar_mode: hashvatarMode,
-        hashvatar_animated: hashvatarAnimated,
-        hashvatar_tones: hashvatarTones,
-    };
-
     return (
-        <div className="rounded-lg border border-gray-200 bg-gray-50 p-4">
-            <div className="flex flex-col items-center gap-3 sm:flex-row sm:items-start sm:gap-6">
-                <Avatar user={previewUser} size="xl" />
+        <div className="flex flex-col gap-5 sm:flex-row sm:gap-8">
+            <Avatar
+                user={{
+                    ...user,
+                    avatar_style: style,
+                    avatar_color: color,
+                    avatar_variant: variant,
+                    hashvatar_mode: hashvatarMode,
+                    hashvatar_animated: hashvatarAnimated,
+                    hashvatar_tones: hashvatarTones,
+                }}
+                size="xl"
+            />
+            <div className="flex min-w-0 flex-1 flex-col gap-5">
+                <Choice label="النمط">
+                    {STYLES.map((option) => (
+                        <Chip
+                            key={option.value}
+                            active={style === option.value}
+                            onClick={() => setStyle(option.value)}
+                        >
+                            {option.label}
+                        </Chip>
+                    ))}
+                </Choice>
 
-                <div className="flex-1 w-full space-y-4">
-                    <div>
-                        <p className="text-sm font-medium text-gray-900 mb-2">
-                            نمط الصورة الرمزية
-                        </p>
-                        <div className="flex flex-wrap gap-2">
-                            {styleTabs.map((t) => (
-                                <button
-                                    key={t.value}
+                {style === "initials" && (
+                    <Choice label="اللون">
+                        <Chip active={color === null} onClick={() => onChange({ avatar_color: null })}>
+                            تلقائي
+                        </Chip>
+                        {SWATCHES.map((swatch) => (
+                            <button
+                                key={swatch}
+                                type="button"
+                                aria-label={`اللون ${swatch}`}
+                                aria-pressed={color === swatch}
+                                onClick={() => onChange({ avatar_color: swatch })}
+                                style={{ backgroundColor: swatch }}
+                                className={cn(
+                                    "size-9 rounded-full border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card",
+                                    color === swatch && "ring-2 ring-ring ring-offset-2 ring-offset-card"
+                                )}
+                            />
+                        ))}
+                    </Choice>
+                )}
+
+                {style === "boring" && (
+                    <Choice label="الشكل">
+                        {VARIANTS.map((option) => {
+                            const active = (variant ?? "beam") === option.value;
+                            return (
+                                <Button
+                                    key={option.value}
                                     type="button"
-                                    onClick={() => setStyle(t.value)}
+                                    variant="outline"
+                                    aria-pressed={active}
+                                    onClick={() => onChange({ avatar_variant: option.value })}
                                     className={cn(
-                                        "px-3 py-1.5 rounded-md text-sm border transition-colors",
-                                        style === t.value
-                                            ? "bg-primary text-primary-foreground border-primary"
-                                            : "bg-white text-gray-700 border-gray-300 hover:bg-gray-100",
+                                        "relative h-auto flex-col gap-1 px-3 py-2 text-body-xs",
+                                        active && "border-primary bg-subtle"
                                     )}
                                 >
-                                    {t.label}
-                                </button>
-                            ))}
-                        </div>
-                    </div>
+                                    <Avatar
+                                        user={{
+                                            ...user,
+                                            avatar_style: "boring",
+                                            avatar_variant: option.value,
+                                            avatar_color: null,
+                                        }}
+                                        size="md"
+                                    />
+                                    {option.label}
+                                    {active && <Check className="absolute end-1 top-1 h-3 w-3" aria-hidden />}
+                                </Button>
+                            );
+                        })}
+                    </Choice>
+                )}
 
-                    {style === "initials" && (
-                        <div>
-                            <div className="flex items-center justify-between mb-2">
-                                <p className="text-sm font-medium text-gray-900">
-                                    اللون
-                                </p>
-                                <button
-                                    type="button"
-                                    onClick={() =>
-                                        onChange({ avatar_color: null })
-                                    }
-                                    className="text-xs text-gray-600 hover:text-gray-900 underline"
+                {style === "hashvatar" && (
+                    <>
+                        <Choice label="الوضع">
+                            {MODES.map((option) => (
+                                <Chip
+                                    key={option.value}
+                                    active={(hashvatarMode ?? "gradient") === option.value}
+                                    onClick={() => onChange({ hashvatar_mode: option.value })}
                                 >
-                                    تلقائي
-                                </button>
-                            </div>
-                            <div className="grid grid-cols-10 gap-1.5">
-                                {colorSwatches.map((c) => (
-                                    <button
-                                        key={c}
-                                        type="button"
-                                        title={c}
-                                        onClick={() =>
-                                            onChange({ avatar_color: c })
-                                        }
-                                        style={{ backgroundColor: c }}
-                                        className={cn(
-                                            "w-7 h-7 rounded-full border-2 transition-transform",
-                                            color === c
-                                                ? "border-gray-900 scale-110"
-                                                : "border-white hover:scale-105",
-                                        )}
-                                    />
-                                ))}
-                            </div>
-                        </div>
-                    )}
-
-                    {style === "boring" && (
-                        <div>
-                            <p className="text-sm font-medium text-gray-900 mb-2">
-                                النمط
-                            </p>
-                            <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
-                                {boringVariants.map((v) => {
-                                    const active = (variant ?? "beam") === v;
-                                    return (
-                                        <button
-                                            key={v}
-                                            type="button"
-                                            onClick={() =>
-                                                onChange({ avatar_variant: v })
-                                            }
-                                            className={cn(
-                                                "flex flex-col items-center gap-1 rounded-md border p-2 transition-colors",
-                                                active
-                                                    ? "border-primary bg-primary/5"
-                                                    : "border-gray-200 bg-white hover:bg-gray-100",
-                                            )}
-                                        >
-                                            <Avatar
-                                                user={{
-                                                    ...user,
-                                                    avatar_style: "boring",
-                                                    avatar_variant: v,
-                                                    avatar_color: null,
-                                                }}
-                                                size="md"
-                                            />
-                                            <span className="text-[10px] text-gray-700">
-                                                {boringVariantLabel[v]}
-                                            </span>
-                                        </button>
-                                    );
-                                })}
-                            </div>
-                        </div>
-                    )}
-
-                    {style === "hashvatar" && (
-                        <div className="space-y-3">
-                            <div>
-                                <p className="text-sm font-medium text-gray-900 mb-2">
-                                    الوضع
-                                </p>
-                                <div className="flex flex-wrap gap-2">
-                                    {hashvatarModes.map((m) => (
-                                        <button
-                                            key={m.value}
-                                            type="button"
-                                            onClick={() =>
-                                                onChange({
-                                                    hashvatar_mode: m.value,
-                                                })
-                                            }
-                                            className={cn(
-                                                "px-3 py-1.5 rounded-md text-sm border transition-colors",
-                                                (hashvatarMode ?? "gradient") ===
-                                                    m.value
-                                                    ? "bg-primary text-primary-foreground border-primary"
-                                                    : "bg-white text-gray-700 border-gray-300 hover:bg-gray-100",
-                                            )}
-                                        >
-                                            {m.label}
-                                        </button>
-                                    ))}
-                                </div>
-                            </div>
-
-                            <div>
-                                <label className="flex items-center gap-2 text-sm font-medium text-gray-900">
-                                    <input
-                                        type="checkbox"
-                                        checked={hashvatarAnimated}
-                                        onChange={(e) =>
-                                            onChange({
-                                                hashvatar_animated:
-                                                    e.target.checked,
-                                            })
-                                        }
-                                        className="rounded border-gray-300"
-                                    />
-                                    متحرّك
-                                </label>
-                            </div>
-
-                            <div>
-                                <p className="text-sm font-medium text-gray-900 mb-2">
-                                    الألوان
-                                </p>
-                                <div className="flex flex-wrap gap-2">
-                                    {hashvatarTonesList.map((t) => (
-                                        <button
-                                            key={t.value}
-                                            type="button"
-                                            onClick={() =>
-                                                onChange({
-                                                    hashvatar_tones: t.value,
-                                                })
-                                            }
-                                            className={cn(
-                                                "px-3 py-1.5 rounded-md text-sm border transition-colors",
-                                                (hashvatarTones ?? "auto") ===
-                                                    t.value
-                                                    ? "bg-primary text-primary-foreground border-primary"
-                                                    : "bg-white text-gray-700 border-gray-300 hover:bg-gray-100",
-                                            )}
-                                        >
-                                            {t.label}
-                                        </button>
-                                    ))}
-                                </div>
-                            </div>
-                        </div>
-                    )}
-                </div>
+                                    {option.label}
+                                </Chip>
+                            ))}
+                        </Choice>
+                        <Choice label="الألوان">
+                            {TONES.map((option) => (
+                                <Chip
+                                    key={option.value}
+                                    active={(hashvatarTones ?? "auto") === option.value}
+                                    onClick={() => onChange({ hashvatar_tones: option.value })}
+                                >
+                                    {option.label}
+                                </Chip>
+                            ))}
+                        </Choice>
+                        <label
+                            htmlFor={animatedId}
+                            className="flex w-fit cursor-pointer items-center gap-3 text-sm font-medium"
+                        >
+                            <Switch
+                                id={animatedId}
+                                checked={hashvatarAnimated}
+                                onCheckedChange={(checked) => onChange({ hashvatar_animated: checked })}
+                            />
+                            متحرّك
+                        </label>
+                    </>
+                )}
             </div>
         </div>
     );
-};
+}
 
-export default AvatarPicker;
+function Choice({ label, children }: { label: string; children: ReactNode }) {
+    const id = useId();
+    return (
+        <div className="flex flex-col gap-2">
+            <span id={id} className="text-body-sm font-medium">
+                {label}
+            </span>
+            <div role="group" aria-labelledby={id} className="flex flex-wrap items-center gap-2">
+                {children}
+            </div>
+        </div>
+    );
+}

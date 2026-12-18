@@ -1,21 +1,8 @@
-import { Button } from "@/Components/ui/button";
-import { Label } from "@/Components/ui/label";
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from "@/Components/ui/select";
-import {
-    Sheet,
-    SheetContent,
-    SheetDescription,
-    SheetFooter,
-    SheetHeader,
-    SheetTitle,
-} from "@/Components/ui/sheet";
 import { useEffect, useState } from "react";
+import Field from "@/Components/shared/Field";
+import { Button } from "@/Components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/Components/ui/select";
+import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/Components/ui/sheet";
 import DateRangePicker, { DatePreset } from "./DateRangePicker";
 
 export interface AdvancedFilters {
@@ -32,15 +19,25 @@ export interface CauserOption {
     last_name?: string | null;
 }
 
-const eventOptions: { value: string; label: string }[] = [
-    { value: "created", label: "إنشاء" },
-    { value: "updated", label: "تحديث" },
-    { value: "deleted", label: "حذف" },
-    { value: "archived", label: "أرشفة" },
-    { value: "restored", label: "استعادة" },
-    { value: "force_deleted", label: "حذف نهائي" },
-    { value: "merged_and_force_deleted", label: "دمج وحذف" },
-];
+export const EVENTS: Record<string, string> = {
+    created: "إنشاء",
+    updated: "تحديث",
+    deleted: "حذف",
+    archived: "أرشفة",
+    restored: "استعادة",
+    force_deleted: "حذف نهائي",
+    merged_and_force_deleted: "دمج وحذف",
+};
+
+export const causerName = (causer: CauserOption) => [causer.name, causer.last_name].filter(Boolean).join(" ");
+
+const EMPTY: AdvancedFilters = {
+    causer_id: null,
+    event: null,
+    date_preset: "all",
+    date_from: null,
+    date_to: null,
+};
 
 interface Props {
     open: boolean;
@@ -50,22 +47,8 @@ interface Props {
     onApply: (filters: AdvancedFilters) => void;
 }
 
-const emptyFilters: AdvancedFilters = {
-    causer_id: null,
-    event: null,
-    date_preset: "all",
-    date_from: null,
-    date_to: null,
-};
-
-export default function LogFilters({
-    open,
-    onOpenChange,
-    filters,
-    causerOptions,
-    onApply,
-}: Props) {
-    const [draft, setDraft] = useState<AdvancedFilters>(filters);
+export default function LogFilters({ open, onOpenChange, filters, causerOptions, onApply }: Props) {
+    const [draft, setDraft] = useState(filters);
 
     useEffect(() => {
         if (open) {
@@ -73,35 +56,9 @@ export default function LogFilters({
         }
     }, [open, filters]);
 
-    const handleCauserChange = (value: string) => {
-        setDraft({ ...draft, causer_id: value === "all" ? null : Number(value) });
-    };
-
-    const handleEventChange = (value: string) => {
-        setDraft({ ...draft, event: value === "all" ? null : value });
-    };
-
-    const handleDateChange = (next: {
-        preset: DatePreset;
-        from: string | null;
-        to: string | null;
-    }) => {
-        setDraft({
-            ...draft,
-            date_preset: next.preset,
-            date_from: next.from,
-            date_to: next.to,
-        });
-    };
-
-    const handleApply = () => {
-        onApply(draft);
-        onOpenChange(false);
-    };
-
-    const handleReset = () => {
-        setDraft(emptyFilters);
-        onApply(emptyFilters);
+    const apply = (next: AdvancedFilters) => {
+        setDraft(next);
+        onApply(next);
         onOpenChange(false);
     };
 
@@ -109,86 +66,71 @@ export default function LogFilters({
         <Sheet open={open} onOpenChange={onOpenChange}>
             <SheetContent side="left" className="flex flex-col gap-6">
                 <SheetHeader>
-                    <SheetTitle>فلاتر متقدمة</SheetTitle>
-                    <SheetDescription>
-                        قم بتصفية السجلات حسب المستخدم، نوع الحدث، أو الفترة
-                        الزمنية.
-                    </SheetDescription>
+                    <SheetTitle>تصفية متقدمة</SheetTitle>
+                    <SheetDescription>حسب المستخدم أو نوع الحدث أو الفترة.</SheetDescription>
                 </SheetHeader>
 
                 <div className="flex flex-col gap-5">
-                    <div className="flex flex-col gap-2">
-                        <Label>المستخدم</Label>
+                    <Field label="المستخدم" htmlFor="causer">
                         <Select
-                            dir="rtl"
                             value={draft.causer_id ? String(draft.causer_id) : "all"}
-                            onValueChange={handleCauserChange}
+                            onValueChange={(value) =>
+                                setDraft({ ...draft, causer_id: value === "all" ? null : Number(value) })
+                            }
                         >
-                            <SelectTrigger>
-                                <SelectValue placeholder="جميع المستخدمين" />
+                            <SelectTrigger id="causer">
+                                <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
-                                <SelectItem value="all">
-                                    جميع المستخدمين
-                                </SelectItem>
-                                {causerOptions.map((c) => (
-                                    <SelectItem key={c.id} value={String(c.id)}>
-                                        {[c.name, c.last_name]
-                                            .filter(Boolean)
-                                            .join(" ")}
+                                <SelectItem value="all">جميع المستخدمين</SelectItem>
+                                {causerOptions.map((causer) => (
+                                    <SelectItem key={causer.id} value={String(causer.id)}>
+                                        {causerName(causer)}
                                     </SelectItem>
                                 ))}
                             </SelectContent>
                         </Select>
-                    </div>
-
-                    <div className="flex flex-col gap-2">
-                        <Label>نوع الحدث</Label>
+                    </Field>
+                    <Field label="نوع الحدث" htmlFor="event">
                         <Select
-                            dir="rtl"
-                            value={draft.event ?? "all"}
-                            onValueChange={handleEventChange}
+                            value={draft.event || "all"}
+                            onValueChange={(value) => setDraft({ ...draft, event: value === "all" ? null : value })}
                         >
-                            <SelectTrigger>
-                                <SelectValue placeholder="جميع الأحداث" />
+                            <SelectTrigger id="event">
+                                <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
                                 <SelectItem value="all">جميع الأحداث</SelectItem>
-                                {eventOptions.map((e) => (
-                                    <SelectItem key={e.value} value={e.value}>
-                                        {e.label}
+                                {Object.entries(EVENTS).map(([value, label]) => (
+                                    <SelectItem key={value} value={value}>
+                                        {label}
                                     </SelectItem>
                                 ))}
                             </SelectContent>
                         </Select>
-                    </div>
-
-                    <div className="flex flex-col gap-2">
-                        <Label>الفترة الزمنية</Label>
+                    </Field>
+                    <Field label="الفترة الزمنية" htmlFor="period">
                         <DateRangePicker
+                            id="period"
                             preset={draft.date_preset}
                             from={draft.date_from}
                             to={draft.date_to}
-                            onChange={handleDateChange}
+                            onChange={({ preset, from, to }) =>
+                                setDraft({ ...draft, date_preset: preset, date_from: from, date_to: to })
+                            }
                         />
-                    </div>
+                    </Field>
                 </div>
 
                 <SheetFooter className="mt-auto flex-row gap-2">
-                    <Button onClick={handleApply} className="flex-1">
+                    <Button onClick={() => apply(draft)} className="flex-1">
                         تطبيق
                     </Button>
-                    <Button
-                        variant="outline"
-                        onClick={handleReset}
-                        className="flex-1"
-                    >
-                        إعادة تعيين
+                    <Button variant="outline" onClick={() => apply(EMPTY)} className="flex-1">
+                        مسح المرشّحات
                     </Button>
                 </SheetFooter>
             </SheetContent>
         </Sheet>
     );
 }
-
-export { eventOptions };

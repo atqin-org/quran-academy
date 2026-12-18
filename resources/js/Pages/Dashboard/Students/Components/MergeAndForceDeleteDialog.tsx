@@ -8,20 +8,18 @@ import {
     DialogHeader,
     DialogTitle,
 } from "@/Components/ui/dialog";
-import {
-    DropdownMenu,
-    DropdownMenuCheckboxItem,
-    DropdownMenuContent,
-    DropdownMenuTrigger,
-} from "@/Components/ui/dropdown-menu";
-import { Input } from "@/Components/ui/input";
-import { ScrollArea } from "@/Components/ui/scroll-area";
+import Banner from "@/Components/shared/Banner";
+import FilterMenu from "@/Components/shared/FilterMenu";
+import SearchInput from "@/Components/shared/SearchInput";
+import Segmented from "@/Components/shared/Segmented";
+import { money } from "@/lib/domain";
 import { PageProps } from "@/types";
 import { router, usePage } from "@inertiajs/react";
 import axios from "axios";
-import { ArrowLeft, ArrowRight, Loader2, Trash2 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { ArrowRight, Loader2, Trash2, TriangleAlert } from "lucide-react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { categoryLabel } from "./DataTable";
 
 type Candidate = {
     id: number;
@@ -184,16 +182,6 @@ export default function MergeAndForceDeleteDialog({
         return () => clearTimeout(handle);
     }, [search, step, student.id, genderFilter, categoryFilter, clubFilter]);
 
-    const toggleInArray = (
-        setter: React.Dispatch<React.SetStateAction<string[]>>,
-        value: string
-    ) =>
-        setter((prev) =>
-            prev.includes(value)
-                ? prev.filter((v) => v !== value)
-                : [...prev, value]
-        );
-
     const genderTotals = useMemo(() => {
         const map: Record<string, number> = {};
         dataDependencies?.genders.forEach((g) => {
@@ -291,486 +279,128 @@ export default function MergeAndForceDeleteDialog({
                 </DialogHeader>
 
                 {step === "pick" && (
-                    <div className="space-y-3" dir="rtl">
-                        <Input
-                            dir="rtl"
-                            placeholder="ابحث بالاسم..."
-                            value={search}
-                            onChange={(e) => setSearch(e.target.value)}
-                            autoFocus
-                        />
-                        {dataDependencies && (
-                            <div className="flex flex-wrap items-center gap-2">
-                                <DropdownMenu>
-                                    <DropdownMenuTrigger asChild>
-                                        <Button
-                                            variant="outline"
-                                            size="sm"
-                                            className="flex gap-1"
-                                        >
-                                            <span>الجنس</span>
-                                            <Badge className="px-1.5">
-                                                {genderFilter.length}
-                                            </Badge>
-                                        </Button>
-                                    </DropdownMenuTrigger>
-                                    <DropdownMenuContent align="end">
-                                        <DropdownMenuCheckboxItem
-                                            dir="rtl"
-                                            checked={genderFilter.includes(
-                                                "male"
-                                            )}
-                                            onClick={(e) => {
-                                                e.preventDefault();
-                                                toggleInArray(
-                                                    setGenderFilter,
-                                                    "male"
-                                                );
-                                            }}
-                                        >
-                                            الذكور ({genderTotals.male || 0})
-                                        </DropdownMenuCheckboxItem>
-                                        <DropdownMenuCheckboxItem
-                                            dir="rtl"
-                                            checked={genderFilter.includes(
-                                                "female"
-                                            )}
-                                            onClick={(e) => {
-                                                e.preventDefault();
-                                                toggleInArray(
-                                                    setGenderFilter,
-                                                    "female"
-                                                );
-                                            }}
-                                        >
-                                            الاناث ({genderTotals.female || 0})
-                                        </DropdownMenuCheckboxItem>
-                                    </DropdownMenuContent>
-                                </DropdownMenu>
-                                <DropdownMenu>
-                                    <DropdownMenuTrigger asChild>
-                                        <Button
-                                            variant="outline"
-                                            size="sm"
-                                            className="flex gap-1"
-                                        >
-                                            <span>الفئة</span>
-                                            <Badge className="px-1.5">
-                                                {categoryFilter.length}
-                                            </Badge>
-                                        </Button>
-                                    </DropdownMenuTrigger>
-                                    <DropdownMenuContent align="end">
-                                        {dataDependencies.categories.map(
-                                            (cat) => (
-                                                <DropdownMenuCheckboxItem
-                                                    dir="rtl"
-                                                    key={cat.id}
-                                                    checked={categoryFilter.includes(
-                                                        cat.id.toString()
-                                                    )}
-                                                    onClick={(e) => {
-                                                        e.preventDefault();
-                                                        toggleInArray(
-                                                            setCategoryFilter,
-                                                            cat.id.toString()
-                                                        );
-                                                    }}
-                                                >
-                                                    <div className="flex w-full justify-between gap-2">
-                                                        <span
-                                                            className={
-                                                                cat.gender ===
-                                                                "male"
-                                                                    ? "text-blue-500"
-                                                                    : cat.gender ===
-                                                                      "female"
-                                                                    ? "text-pink-500"
-                                                                    : ""
-                                                            }
-                                                        >
-                                                            {cat.name}
-                                                        </span>
-                                                        <span>
-                                                            ({cat.students_count})
-                                                        </span>
-                                                    </div>
-                                                </DropdownMenuCheckboxItem>
-                                            )
-                                        )}
-                                    </DropdownMenuContent>
-                                </DropdownMenu>
-                                <DropdownMenu>
-                                    <DropdownMenuTrigger asChild>
-                                        <Button
-                                            variant="outline"
-                                            size="sm"
-                                            className="flex gap-1"
-                                        >
-                                            <span>النادي</span>
-                                            <Badge className="px-1.5">
-                                                {clubFilter.length}
-                                            </Badge>
-                                        </Button>
-                                    </DropdownMenuTrigger>
-                                    <DropdownMenuContent align="end">
-                                        {dataDependencies.clubs.map((club) => (
-                                            <DropdownMenuCheckboxItem
-                                                dir="rtl"
-                                                key={club.id}
-                                                checked={clubFilter.includes(
-                                                    club.id.toString()
-                                                )}
-                                                onClick={(e) => {
-                                                    e.preventDefault();
-                                                    toggleInArray(
-                                                        setClubFilter,
-                                                        club.id.toString()
-                                                    );
-                                                }}
-                                            >
-                                                <div className="flex w-full justify-between gap-2">
-                                                    <span>{club.name}</span>
-                                                    <span>
-                                                        ({club.students_count})
-                                                    </span>
-                                                </div>
-                                            </DropdownMenuCheckboxItem>
-                                        ))}
-                                    </DropdownMenuContent>
-                                </DropdownMenu>
-                                {(genderFilter.length > 0 ||
-                                    categoryFilter.length > 0 ||
-                                    clubFilter.length > 0) && (
-                                    <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        onClick={() => {
-                                            setGenderFilter([]);
-                                            setCategoryFilter([]);
-                                            setClubFilter([]);
-                                        }}
-                                    >
-                                        مسح الفلاتر
-                                    </Button>
-                                )}
-                            </div>
-                        )}
-                        <ScrollArea className="h-80 rounded-md border">
-                            <div className="divide-y" dir="rtl">
-                                {searching && (
-                                    <div className="flex items-center justify-center gap-2 p-4 text-sm text-muted-foreground">
-                                        <Loader2 className="h-4 w-4 animate-spin" />
-                                        جاري البحث...
-                                    </div>
-                                )}
-                                {!searching &&
-                                    search.trim().length < 2 && (
-                                        <div className="p-4 text-sm text-muted-foreground">
-                                            اكتب حرفين على الأقل لبدء البحث.
-                                        </div>
-                                    )}
-                                {!searching &&
-                                    search.trim().length >= 2 &&
-                                    candidates.length === 0 && (
-                                        <div className="p-4 text-sm text-muted-foreground">
-                                            لا توجد نتائج.
-                                        </div>
-                                    )}
-                                {candidates.map((c) => {
-                                    const age = ageFromBirthdate(c.birthdate);
-                                    return (
-                                        <button
-                                            key={c.id}
-                                            type="button"
-                                            className="flex w-full items-center justify-between gap-3 p-3 text-start hover:bg-muted disabled:opacity-50"
-                                            onClick={() => pickCanonical(c)}
-                                            disabled={loadingPayload}
-                                        >
-                                            <div className="min-w-0 flex-1">
-                                                <div className="flex items-center gap-2">
-                                                    <span
-                                                        className={`truncate font-medium ${
-                                                            c.gender === "male"
-                                                                ? "text-blue-600"
-                                                                : "text-pink-600"
-                                                        }`}
-                                                    >
-                                                        {c.first_name}{" "}
-                                                        {c.last_name}
-                                                    </span>
-                                                    {age !== null && (
-                                                        <Badge
-                                                            variant="secondary"
-                                                            className="text-xs"
-                                                        >
-                                                            {age} سنة
-                                                        </Badge>
-                                                    )}
-                                                </div>
-                                                <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                                                    {c.club_name && (
-                                                        <span>
-                                                            <span className="font-semibold">
-                                                                النادي:
-                                                            </span>{" "}
-                                                            {c.club_name}
-                                                        </span>
-                                                    )}
-                                                    {c.category_name && (
-                                                        <span>
-                                                            <span className="font-semibold">
-                                                                الفئة:
-                                                            </span>{" "}
-                                                            {c.category_name}
-                                                        </span>
-                                                    )}
-                                                    {c.birthdate && (
-                                                        <span>
-                                                            <span className="font-semibold">
-                                                                الميلاد:
-                                                            </span>{" "}
-                                                            {c.birthdate}
-                                                        </span>
-                                                    )}
-                                                </div>
-                                                <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
-                                                    {c.ahzab !== null && (
-                                                        <Badge
-                                                            variant="outline"
-                                                            className="text-xs"
-                                                        >
-                                                            {c.ahzab} حزب
-                                                        </Badge>
-                                                    )}
-                                                    {c.subscription !==
-                                                        null && (
-                                                        <Badge
-                                                            variant="outline"
-                                                            className="text-xs"
-                                                        >
-                                                            اشتراك:{" "}
-                                                            {c.subscription} د.ج
-                                                        </Badge>
-                                                    )}
-                                                    {c.subscription_expire_at && (
-                                                        <Badge
-                                                            variant="outline"
-                                                            className="text-xs"
-                                                        >
-                                                            ينتهي:{" "}
-                                                            {
-                                                                c.subscription_expire_at
-                                                            }
-                                                        </Badge>
-                                                    )}
-                                                    {c.insurance_expire_at && (
-                                                        <Badge
-                                                            variant="outline"
-                                                            className="text-xs"
-                                                        >
-                                                            تأمين:{" "}
-                                                            {
-                                                                c.insurance_expire_at
-                                                            }
-                                                        </Badge>
-                                                    )}
-                                                </div>
-                                            </div>
-                                            {loadingPayload && (
-                                                <Loader2 className="h-4 w-4 animate-spin" />
-                                            )}
-                                        </button>
-                                    );
-                                })}
-                            </div>
-                        </ScrollArea>
+                    <div className="flex min-w-0 flex-col gap-3">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <SearchInput
+                                value={search}
+                                onValueChange={setSearch}
+                                placeholder="ابحث بالاسم..."
+                                autoFocus
+                            />
+                            {dataDependencies && (
+                                <>
+                                    <FilterMenu
+                                        label="الجنس"
+                                        selected={genderFilter}
+                                        onChange={setGenderFilter}
+                                        options={[
+                                            { value: "male", label: "الذكور", count: genderTotals.male || 0 },
+                                            { value: "female", label: "الإناث", count: genderTotals.female || 0 },
+                                        ]}
+                                    />
+                                    <FilterMenu
+                                        label="الفئة"
+                                        selected={categoryFilter}
+                                        onChange={setCategoryFilter}
+                                        options={dataDependencies.categories.map((category) => ({
+                                            value: String(category.id),
+                                            label: categoryLabel(category.name, category.gender),
+                                            count: category.students_count,
+                                        }))}
+                                    />
+                                    <FilterMenu
+                                        label="النادي"
+                                        selected={clubFilter}
+                                        onChange={setClubFilter}
+                                        options={dataDependencies.clubs.map((club) => ({
+                                            value: String(club.id),
+                                            label: club.name,
+                                            count: club.students_count,
+                                        }))}
+                                    />
+                                </>
+                            )}
+                        </div>
+                        <div className="scrollbar-wraper h-80 divide-y overflow-y-auto rounded-xl border">
+                            {searching && (
+                                <p className="flex items-center justify-center gap-2 p-4 text-body-sm text-fg-muted">
+                                    <Loader2 className="h-4 w-4 animate-spin" />
+                                    جارٍ البحث...
+                                </p>
+                            )}
+                            {!searching && candidates.length === 0 && (
+                                <p className="p-4 text-body-sm text-fg-muted">
+                                    {search.trim().length < 2
+                                        ? "اكتب حرفين على الأقل لبدء البحث."
+                                        : "لا يوجد طالب بهذا الاسم."}
+                                </p>
+                            )}
+                            {candidates.map((candidate) => (
+                                <CandidateRow
+                                    key={candidate.id}
+                                    candidate={candidate}
+                                    disabled={loadingPayload}
+                                    onPick={() => pickCanonical(candidate)}
+                                />
+                            ))}
+                        </div>
                     </div>
                 )}
 
                 {step === "resolve" && payload && canonical && (
-                    <div className="space-y-3" dir="rtl">
-                        <div
-                            className="flex items-center justify-between text-sm"
-                            dir="rtl"
+                    <div className="scrollbar-wraper grid max-h-[55vh] min-w-0 items-start gap-4 overflow-y-auto sm:grid-cols-2">
+                        <PaymentColumn
+                            title="مدفوعات المكرر"
+                            name={`${payload.duplicate.first_name} ${payload.duplicate.last_name}`}
                         >
-                            <span>
-                                المكرر:{" "}
-                                <strong>
-                                    {payload.duplicate.first_name}{" "}
-                                    {payload.duplicate.last_name}
-                                </strong>
-                            </span>
-                            <span>
-                                الأصلي:{" "}
-                                <strong>
-                                    {payload.canonical.first_name}{" "}
-                                    {payload.canonical.last_name}
-                                </strong>
-                            </span>
-                        </div>
-                        <ScrollArea className="h-96 rounded-md border">
-                            <div
-                                className="grid grid-cols-2 gap-px bg-border"
-                                dir="rtl"
-                            >
-                                <div className="bg-background p-3">
-                                    <div className="mb-2 text-sm font-semibold text-red-600">
-                                        مدفوعات المكرر
-                                    </div>
-                                    <div className="space-y-2">
-                                        {payload.duplicate.payments.map(
-                                            (p) => (
-                                                <div
-                                                    key={p.id}
-                                                    className={`rounded-md border p-2 text-sm ${
-                                                        p.overlaps_canonical
-                                                            ? "border-e-4 border-amber-500 bg-amber-50"
-                                                            : ""
-                                                    }`}
-                                                >
-                                                    <div className="flex items-center justify-between">
-                                                        <span className="font-medium">
-                                                            {paymentTypeLabel(
-                                                                p.type
-                                                            )}
-                                                        </span>
-                                                        <span>
-                                                            {p.value} د.ج
-                                                        </span>
-                                                    </div>
-                                                    <div className="text-xs text-muted-foreground">
-                                                        {STATUS_LABELS[
-                                                            p.status
-                                                        ] ?? p.status}{" "}
-                                                        ·{" "}
-                                                        {formatDateRange(
-                                                            p.start_at,
-                                                            p.end_at
-                                                        )}
-                                                    </div>
-                                                    <div className="mt-2 flex gap-2">
-                                                        <label className="flex flex-1 cursor-pointer items-center justify-center gap-1 rounded border p-1 text-xs hover:bg-emerald-50 has-[:checked]:border-emerald-500 has-[:checked]:bg-emerald-100">
-                                                            <input
-                                                                type="radio"
-                                                                name={`decision-${p.id}`}
-                                                                className="sr-only"
-                                                                checked={
-                                                                    decisions[
-                                                                        p.id
-                                                                    ] ===
-                                                                    "transfer"
-                                                                }
-                                                                onChange={() =>
-                                                                    setDecisions(
-                                                                        (
-                                                                            prev
-                                                                        ) => ({
-                                                                            ...prev,
-                                                                            [p.id]: "transfer",
-                                                                        })
-                                                                    )
-                                                                }
-                                                            />
-                                                            نقل إلى الأصلي
-                                                            <ArrowLeft className="h-3 w-3" />
-                                                        </label>
-                                                        <label className="flex flex-1 cursor-pointer items-center justify-center gap-1 rounded border p-1 text-xs hover:bg-red-50 has-[:checked]:border-red-500 has-[:checked]:bg-red-100">
-                                                            <input
-                                                                type="radio"
-                                                                name={`decision-${p.id}`}
-                                                                className="sr-only"
-                                                                checked={
-                                                                    decisions[
-                                                                        p.id
-                                                                    ] ===
-                                                                    "delete"
-                                                                }
-                                                                onChange={() =>
-                                                                    setDecisions(
-                                                                        (
-                                                                            prev
-                                                                        ) => ({
-                                                                            ...prev,
-                                                                            [p.id]: "delete",
-                                                                        })
-                                                                    )
-                                                                }
-                                                            />
-                                                            <Trash2 className="h-3 w-3" />
-                                                            حذف
-                                                        </label>
-                                                    </div>
-                                                </div>
-                                            )
-                                        )}
-                                    </div>
-                                </div>
-                                <div className="bg-background p-3">
-                                    <div className="mb-2 text-sm font-semibold text-emerald-700">
-                                        مدفوعات الأصلي (للقراءة)
-                                    </div>
-                                    <div className="space-y-2">
-                                        {payload.canonical.payments.length ===
-                                            0 && (
-                                            <div className="text-xs text-muted-foreground">
-                                                لا توجد مدفوعات.
-                                            </div>
-                                        )}
-                                        {payload.canonical.payments.map(
-                                            (p) => (
-                                                <div
-                                                    key={p.id}
-                                                    className="rounded-md border p-2 text-sm opacity-90"
-                                                >
-                                                    <div className="flex items-center justify-between">
-                                                        <span className="font-medium">
-                                                            {paymentTypeLabel(
-                                                                p.type
-                                                            )}
-                                                        </span>
-                                                        <span>
-                                                            {p.value} د.ج
-                                                        </span>
-                                                    </div>
-                                                    <div className="text-xs text-muted-foreground">
-                                                        {STATUS_LABELS[
-                                                            p.status
-                                                        ] ?? p.status}{" "}
-                                                        ·{" "}
-                                                        {formatDateRange(
-                                                            p.start_at,
-                                                            p.end_at
-                                                        )}
-                                                    </div>
-                                                </div>
-                                            )
-                                        )}
-                                    </div>
-                                </div>
-                            </div>
-                        </ScrollArea>
+                            {payload.duplicate.payments.map((payment) => (
+                                <PaymentCard key={payment.id} payment={payment}>
+                                    {payment.overlaps_canonical && (
+                                        <p className="flex items-center gap-1.5 text-body-xs text-warning-fg">
+                                            <TriangleAlert className="h-3.5 w-3.5" aria-hidden />
+                                            تتداخل مع دفعة للطالب الأصلي
+                                        </p>
+                                    )}
+                                    <Segmented<Decision | "">
+                                        label={`مصير دفعة ${payment.value} د.ج`}
+                                        value={decisions[payment.id] ?? ""}
+                                        onValueChange={(decision) =>
+                                            decision !== "" &&
+                                            setDecisions((previous) => ({ ...previous, [payment.id]: decision }))
+                                        }
+                                        options={[
+                                            { value: "transfer", label: "نقل إلى الأصلي" },
+                                            { value: "delete", label: "حذف" },
+                                        ]}
+                                    />
+                                </PaymentCard>
+                            ))}
+                        </PaymentColumn>
+                        <PaymentColumn
+                            title="مدفوعات الأصلي (للاطلاع)"
+                            name={`${payload.canonical.first_name} ${payload.canonical.last_name}`}
+                        >
+                            {payload.canonical.payments.length === 0 && (
+                                <p className="text-body-sm text-fg-muted">لا مدفوعات.</p>
+                            )}
+                            {payload.canonical.payments.map((payment) => (
+                                <PaymentCard key={payment.id} payment={payment} />
+                            ))}
+                        </PaymentColumn>
                     </div>
                 )}
 
                 {step === "confirm" && canonical && (
-                    <div className="space-y-2 text-sm" dir="rtl">
-                        <p>
-                            سيتم نقل <strong>{counts.transfer}</strong> دفعة
-                            إلى{" "}
-                            <strong>
-                                {canonical.first_name} {canonical.last_name}
-                            </strong>
-                            ، وحذف <strong>{counts.delete}</strong> دفعة، ثم
-                            حذف الطالب المكرر نهائياً.
-                        </p>
-                        <p className="text-muted-foreground">
-                            لا يمكن التراجع عن هذه العملية.
-                        </p>
-                    </div>
+                    <Banner tone="danger" title="لا يمكن التراجع عن هذه العملية">
+                        سيتم نقل <strong>{counts.transfer}</strong> دفعة إلى{" "}
+                        <strong>
+                            {canonical.first_name} {canonical.last_name}
+                        </strong>
+                        ، وحذف <strong>{counts.delete}</strong> دفعة، ثم حذف الطالب المكرر نهائيًا.
+                    </Banner>
                 )}
 
-                <DialogFooter dir="rtl" className="gap-2 sm:justify-between">
+                <DialogFooter className="sm:justify-between">
                     <div>
                         {step !== "pick" && (
                             <Button
@@ -828,5 +458,72 @@ export default function MergeAndForceDeleteDialog({
                 </DialogFooter>
             </DialogContent>
         </Dialog>
+    );
+}
+
+function CandidateRow({
+    candidate,
+    disabled,
+    onPick,
+}: {
+    candidate: Candidate;
+    disabled: boolean;
+    onPick: () => void;
+}) {
+    const age = ageFromBirthdate(candidate.birthdate);
+    const place = [candidate.club_name, candidate.category_name, candidate.birthdate].filter(Boolean).join(" · ");
+
+    return (
+        <button
+            type="button"
+            onClick={onPick}
+            disabled={disabled}
+            className="flex w-full flex-col gap-1 p-3 text-start transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none disabled:opacity-60"
+        >
+            <span className="text-sm font-semibold">
+                {candidate.first_name} {candidate.last_name}
+                {age !== null && <span className="font-normal text-fg-muted"> · {age} سنة</span>}
+            </span>
+            <span className="text-body-xs text-fg-muted">{place}</span>
+            <span className="flex flex-wrap gap-1.5">
+                {candidate.ahzab !== null && <Badge variant="secondary">{candidate.ahzab} حزب</Badge>}
+                {candidate.subscription !== null && (
+                    <Badge variant="secondary">الاشتراك {money(candidate.subscription)}</Badge>
+                )}
+                {candidate.subscription_expire_at && (
+                    <Badge variant="secondary">ينتهي {candidate.subscription_expire_at}</Badge>
+                )}
+                {candidate.insurance_expire_at && (
+                    <Badge variant="secondary">التأمين {candidate.insurance_expire_at}</Badge>
+                )}
+            </span>
+        </button>
+    );
+}
+
+function PaymentColumn({ title, name, children }: { title: string; name: string; children: ReactNode }) {
+    return (
+        <section className="flex min-w-0 flex-col gap-2 rounded-xl bg-subtle p-3">
+            <div>
+                <h3 className="text-sm font-semibold">{title}</h3>
+                <p className="text-body-xs text-fg-muted">{name}</p>
+            </div>
+            {children}
+        </section>
+    );
+}
+
+function PaymentCard({ payment, children }: { payment: ServerPayment; children?: ReactNode }) {
+    return (
+        <article className="flex flex-col gap-2 rounded-lg border bg-card p-3">
+            <div className="flex items-center justify-between gap-3 text-sm font-semibold">
+                <span>{paymentTypeLabel(payment.type)}</span>
+                <span>{money(payment.value)}</span>
+            </div>
+            <p className="text-body-xs text-fg-muted">
+                {STATUS_LABELS[payment.status] ?? payment.status} · {formatDateRange(payment.start_at, payment.end_at)}
+            </p>
+            {children}
+        </article>
     );
 }

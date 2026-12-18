@@ -1,4 +1,4 @@
-import { Button } from "@/Components/ui/button";
+import { RATING, RATINGS } from "@/lib/domain";
 import { cn } from "@/lib/utils";
 import type { Rating } from "./types";
 
@@ -8,34 +8,26 @@ interface Props {
     disabled?: boolean;
 }
 
-const OPTIONS: Array<{ value: Rating; label: string; activeClass: string }> = [
-    { value: "great", label: "جيد جدا", activeClass: "bg-green-600 text-white hover:bg-green-600" },
-    { value: "good", label: "جيد", activeClass: "bg-emerald-500 text-white hover:bg-emerald-500" },
-    { value: "mid", label: "متوسط", activeClass: "bg-amber-500 text-white hover:bg-amber-500" },
-    { value: "bad", label: "ضعيف", activeClass: "bg-red-500 text-white hover:bg-red-500" },
-    { value: "not_memorized", label: "لم يحفظ", activeClass: "bg-slate-600 text-white hover:bg-slate-600" },
-];
-
+/** The five ratings, best first. Choosing the current one again clears it. */
 export default function RatingControl({ value, onChange, disabled }: Props) {
     return (
-        <div className="flex w-fit items-center gap-1 rounded-md border bg-muted/40 p-1">
-            {OPTIONS.map((opt) => {
-                const active = value === opt.value;
+        <div role="group" aria-label="التقييم" className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+            {RATINGS.map((rating) => {
+                const active = value === rating;
                 return (
-                    <Button
-                        key={opt.value}
+                    <button
+                        key={rating}
                         type="button"
-                        size="sm"
-                        variant="ghost"
+                        aria-pressed={active}
                         disabled={disabled}
-                        onClick={() => onChange(active ? null : opt.value)}
+                        onClick={() => onChange(active ? null : rating)}
                         className={cn(
-                            "h-7 px-3 text-xs font-medium transition-colors",
-                            active && opt.activeClass,
+                            "h-11 whitespace-nowrap rounded-lg border px-2 text-sm font-medium transition-colors duration-instant focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60",
+                            active ? "border-ring bg-subtle ring-1 ring-ring" : "bg-card hover:bg-accent"
                         )}
                     >
-                        {opt.label}
-                    </Button>
+                        {RATING[rating].label}
+                    </button>
                 );
             })}
         </div>

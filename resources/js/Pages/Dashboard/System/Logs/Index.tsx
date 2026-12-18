@@ -1,47 +1,57 @@
-import { Button } from "@/Components/ui/button";
-import { Card, CardContent } from "@/Components/ui/card";
-import { Input } from "@/Components/ui/input";
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from "@/Components/ui/select";
-import DashboardLayout from "@/Layouts/DashboardLayout";
-import { TUser } from "@/types";
+import { useEffect, useRef, useState } from "react";
 import { Head, InfiniteScroll, router } from "@inertiajs/react";
+import { differenceInDays, format } from "date-fns";
 import {
-    Calendar,
     CalendarCheck,
     ChevronDown,
-    ChevronUp,
     ClipboardCheck,
     Clock,
-    CreditCard,
     GraduationCap,
-    Search,
+    History,
+    Layers,
+    Loader2,
     SlidersHorizontal,
     User,
     Users,
+    Wallet,
     X,
+    type LucideIcon,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import LogFilters, {
-    AdvancedFilters,
-    CauserOption,
-    eventOptions,
-} from "./Components/LogFilters";
-import { DatePreset } from "./Components/DateRangePicker";
+import EmptyState from "@/Components/shared/EmptyState";
+import PageHeader from "@/Components/shared/PageHeader";
+import SearchInput from "@/Components/shared/SearchInput";
+import { Badge } from "@/Components/ui/badge";
+import { Button } from "@/Components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/Components/ui/select";
+import DashboardLayout from "@/Layouts/DashboardLayout";
+import { timeAgo } from "@/lib/notifications";
+import { TUser } from "@/types";
+import { DATE_PRESETS, DatePreset } from "./Components/DateRangePicker";
+import JsonView from "./Components/JsonView";
+import LogFilters, { causerName, CauserOption, EVENTS } from "./Components/LogFilters";
 
-export type LogType =
-    | "user"
-    | "student"
-    | "guardian"
-    | "payment"
-    | "program"
-    | "program_session"
-    | "attendance";
+const TYPES = {
+    user: { icon: User, label: "مستخدم", plural: "المستخدمون" },
+    student: { icon: GraduationCap, label: "طالب", plural: "الطلاب" },
+    guardian: { icon: Users, label: "ولي أمر", plural: "أولياء الأمور" },
+    payment: { icon: Wallet, label: "دفعة", plural: "المدفوعات" },
+    program: { icon: Layers, label: "برنامج", plural: "البرامج" },
+    program_session: { icon: CalendarCheck, label: "حصة", plural: "الحصص" },
+    attendance: { icon: ClipboardCheck, label: "حضور", plural: "الحضور" },
+} satisfies Record<string, { icon: LucideIcon; label: string; plural: string }>;
+
+/** Types that appear in the list but have no filter of their own. */
+const OTHER_TYPES: Record<string, string> = {
+    group: "فوج",
+    club: "نادي",
+    club_config: "إعدادات النادي",
+    student_adjustment: "تعديل رصيد",
+    repetition: "تكرار",
+    backup: "نسخ احتياطي",
+    default: "عام",
+};
+
+export type LogType = keyof typeof TYPES;
 
 export interface TActivityLog {
     id: number;
@@ -50,12 +60,8 @@ export interface TActivityLog {
     subject_id?: number | null;
     subject_type?: string | null;
     description: string;
-    causer: {
-        id: number;
-        name: string;
-        email: string;
-    } | null;
-    properties: any;
+    causer: { id: number; name: string; email: string } | null;
+    properties: Record<string, unknown> | null;
     created_at: string;
 }
 
@@ -72,459 +78,199 @@ interface PageFilters {
 
 interface Props {
     auth: { user: TUser };
-    logs: {
-        data: TActivityLog[];
-    };
+    logs: { data: TActivityLog[] };
     filters: PageFilters;
     causerOptions: CauserOption[];
 }
 
-const getTypeConfig = (type: LogType) => {
-    const config: Record<
-        LogType,
-        { bg: string; icon: typeof User; label: string }
-    > = {
-        user: {
-            bg: "bg-blue-50 text-blue-700 border-blue-200",
-            icon: User,
-            label: "مستخدم",
-        },
-        student: {
-            bg: "bg-green-50 text-green-700 border-green-200",
-            icon: GraduationCap,
-            label: "طالب",
-        },
-        guardian: {
-            bg: "bg-amber-50 text-amber-700 border-amber-200",
-            icon: Users,
-            label: "ولي أمر",
-        },
-        payment: {
-            bg: "bg-purple-50 text-purple-700 border-purple-200",
-            icon: CreditCard,
-            label: "دفعة",
-        },
-        program: {
-            bg: "bg-indigo-50 text-indigo-700 border-indigo-200",
-            icon: Calendar,
-            label: "برنامج",
-        },
-        program_session: {
-            bg: "bg-cyan-50 text-cyan-700 border-cyan-200",
-            icon: CalendarCheck,
-            label: "حصة",
-        },
-        attendance: {
-            bg: "bg-emerald-50 text-emerald-700 border-emerald-200",
-            icon: ClipboardCheck,
-            label: "حضور",
-        },
-    };
-    return (
-        config[type] || {
-            bg: "bg-gray-50 text-gray-700 border-gray-200",
-            icon: Clock,
-            label: type,
-        }
-    );
+/** Properties short enough to show on the row itself. */
+const INLINE_PROPERTIES: Record<string, string> = {
+    program_name: "اسم البرنامج",
+    sessions_count: "عدد الحصص",
+    student_name: "اسم الطالب",
+    session_date: "تاريخ الحصة",
 };
 
-const formatDate = (dateString: string) => {
-    const date = new Date(dateString);
-    const now = new Date();
-    const diffMs = now.getTime() - date.getTime();
-    const diffMins = Math.floor(diffMs / 60000);
-    const diffHours = Math.floor(diffMs / 3600000);
-    const diffDays = Math.floor(diffMs / 86400000);
-
-    if (diffMins < 1) return "الآن";
-    if (diffMins < 60) return `منذ ${diffMins} دقيقة`;
-    if (diffHours < 24) return `منذ ${diffHours} ساعة`;
-    if (diffDays < 7) return `منذ ${diffDays} يوم`;
-
-    return date.toLocaleDateString("ar-SA", {
-        year: "numeric",
-        month: "short",
-        day: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-    });
-};
-
-const formatPropertyValue = (value: any): string => {
-    if (value === null || value === undefined) return "-";
-    if (typeof value === "boolean") return value ? "نعم" : "لا";
-    if (typeof value === "object") return JSON.stringify(value);
-    return String(value);
-};
-
-const getPropertyLabel = (key: string): string => {
-    const labels: Record<string, string> = {
-        program_name: "اسم البرنامج",
-        sessions_count: "عدد الحصص",
-        student_id: "رقم الطالب",
-        student_name: "اسم الطالب",
-        status: "الحالة",
-        session_id: "رقم الحصة",
-        session_date: "تاريخ الحصة",
-        program_id: "رقم البرنامج",
-        old: "القيم السابقة",
-        new: "القيم الجديدة",
-        attributes: "البيانات",
-    };
-    return labels[key] || key;
-};
-
-function JsonSyntaxHighlight({ data }: { data: any }) {
-    const jsonString = JSON.stringify(data, null, 2);
-    const highlighted = jsonString
-        .replace(/"([^"]+)":/g, '<span class="text-blue-600">"$1"</span>:')
-        .replace(/: "([^"]+)"/g, ': <span class="text-green-600">"$1"</span>')
-        .replace(/: (\d+)/g, ': <span class="text-amber-600">$1</span>')
-        .replace(/: (true|false)/g, ': <span class="text-purple-600">$1</span>')
-        .replace(/: (null)/g, ': <span class="text-gray-400">$1</span>');
-
-    return (
-        <pre
-            dir="ltr"
-            className="text-xs bg-muted p-2 rounded mt-2 overflow-x-auto max-h-32 overflow-y-auto text-left"
-            dangerouslySetInnerHTML={{ __html: highlighted }}
-        />
-    );
-}
-
-function PropertyDisplay({ properties, showInline = false }: { properties: any; showInline?: boolean }) {
-    const [isExpanded, setIsExpanded] = useState(false);
-
-    if (!properties || Object.keys(properties).length === 0) {
-        return null;
-    }
-
-    // For inline display (program_name, sessions_count under causer)
-    if (showInline) {
-        const inlineKeys = ["program_name", "sessions_count", "student_name", "session_date"];
-        const inlineEntries = Object.entries(properties).filter(([key]) =>
-            inlineKeys.includes(key)
-        );
-
-        if (inlineEntries.length === 0) return null;
-
-        return (
-            <div className="space-y-0.5 mt-1">
-                {inlineEntries.map(([key, value]) => (
-                    <div key={key} className="flex items-center gap-1 text-[11px] text-muted-foreground">
-                        <span>{getPropertyLabel(key)}:</span>
-                        <span className="font-medium text-foreground">{formatPropertyValue(value)}</span>
-                    </div>
-                ))}
-            </div>
-        );
-    }
-
-    // For expanded display (JSON objects like old, new, attributes)
-    const hasJsonData = Object.keys(properties).some((key) =>
-        ["old", "new", "attributes"].includes(key)
-    );
-
-    if (!hasJsonData) return null;
-
-    return (
-        <div className="space-y-1">
-            <button
-                onClick={() => setIsExpanded(!isExpanded)}
-                className="flex items-center gap-1 text-xs text-primary hover:underline"
-            >
-                {isExpanded ? (
-                    <>
-                        <ChevronUp className="size-3" />
-                        إخفاء التفاصيل
-                    </>
-                ) : (
-                    <>
-                        <ChevronDown className="size-3" />
-                        عرض التفاصيل
-                    </>
-                )}
-            </button>
-            {isExpanded && <JsonSyntaxHighlight data={properties} />}
-        </div>
-    );
-}
-
-const datePresetLabels: Record<DatePreset, string> = {
-    all: "كل الوقت",
-    today: "اليوم",
-    last_7: "آخر 7 أيام",
-    last_30: "آخر 30 يوم",
-    custom: "مخصص",
-};
+const logTime = (date: string) =>
+    differenceInDays(new Date(), new Date(date)) < 7 ? timeAgo(date) : format(new Date(date), "dd/MM/yyyy HH:mm");
 
 export default function Index({ auth, logs, filters, causerOptions }: Props) {
-    const [searchInput, setSearchInput] = useState(filters.search ?? "");
-    const [sheetOpen, setSheetOpen] = useState(false);
-    const searchDebounce = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const [search, setSearch] = useState(filters.search ?? "");
+    const [filtersOpen, setFiltersOpen] = useState(false);
+    const debounce = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-    useEffect(() => {
-        setSearchInput(filters.search ?? "");
-    }, [filters.search]);
+    useEffect(() => setSearch(filters.search ?? ""), [filters.search]);
 
-    const visit = (overrides: Partial<PageFilters>) => {
-        const merged = { ...filters, ...overrides };
+    const visit = (changes: Partial<PageFilters>) =>
         router.visit(route("admin.logs.index"), {
-            data: merged,
+            data: { ...filters, ...changes },
             only: ["logs", "filters"],
             reset: ["logs"],
             preserveState: true,
         });
-    };
 
-    const handleSearchChange = (value: string) => {
-        setSearchInput(value);
-        if (searchDebounce.current) {
-            clearTimeout(searchDebounce.current);
+    const changeSearch = (value: string) => {
+        setSearch(value);
+        if (debounce.current) {
+            clearTimeout(debounce.current);
         }
-        searchDebounce.current = setTimeout(() => {
-            visit({ search: value });
-        }, 300);
+        debounce.current = setTimeout(() => visit({ search: value }), 300);
     };
 
-    const handleApplyAdvanced = (next: AdvancedFilters) => {
-        visit(next);
-    };
-
-    const causerLabel = (id: number | null) => {
-        if (!id) {
-            return null;
-        }
-        const match = causerOptions.find((c) => c.id === id);
-        if (!match) {
-            return "مستخدم";
-        }
-        return [match.name, match.last_name].filter(Boolean).join(" ");
-    };
-
-    const eventLabel = (value: string | null) => {
-        if (!value) {
-            return null;
-        }
-        return eventOptions.find((e) => e.value === value)?.label ?? value;
-    };
-
-    const activeChips: { key: keyof PageFilters; label: string }[] = [];
+    const causer = causerOptions.find((option) => option.id === filters.causer_id);
+    const active: { label: string; clear: Partial<PageFilters> }[] = [];
     if (filters.search) {
-        activeChips.push({ key: "search", label: `بحث: ${filters.search}` });
+        active.push({ label: `بحث: ${filters.search}`, clear: { search: "" } });
     }
     if (filters.causer_id) {
-        activeChips.push({
-            key: "causer_id",
-            label: `المستخدم: ${causerLabel(filters.causer_id)}`,
-        });
+        active.push({ label: `المستخدم: ${causer ? causerName(causer) : "مستخدم"}`, clear: { causer_id: null } });
     }
     if (filters.event) {
-        activeChips.push({
-            key: "event",
-            label: `الحدث: ${eventLabel(filters.event)}`,
-        });
+        active.push({ label: `الحدث: ${EVENTS[filters.event] ?? filters.event}`, clear: { event: "" } });
     }
     if (filters.date_preset && filters.date_preset !== "all") {
-        const range =
+        const period =
             filters.date_preset === "custom"
-                ? `${filters.date_from ?? "?"} ← ${filters.date_to ?? "?"}`
-                : datePresetLabels[filters.date_preset];
-        activeChips.push({ key: "date_preset", label: `الفترة: ${range}` });
+                ? `${filters.date_from ?? "?"} إلى ${filters.date_to ?? "?"}`
+                : DATE_PRESETS[filters.date_preset];
+        active.push({
+            label: `الفترة: ${period}`,
+            clear: { date_preset: "all", date_from: null, date_to: null },
+        });
     }
-
-    const clearChip = (key: keyof PageFilters) => {
-        if (key === "date_preset") {
-            visit({ date_preset: "all", date_from: null, date_to: null });
-            return;
-        }
-        visit({ [key]: key === "causer_id" ? null : "" } as Partial<PageFilters>);
-    };
 
     return (
         <DashboardLayout user={auth.user}>
-            <Head title="سجلات النظام" />
+            <Head title="السجلّات" />
+            <PageHeader title="السجلّات" description="من فعل ماذا ومتى" />
 
-            <div className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h2 className="text-2xl font-bold">سجلات النظام</h2>
-                    <div className="flex flex-wrap items-center gap-2">
-                        <div className="relative">
-                            <Search className="pointer-events-none absolute end-2 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                            <Input
-                                value={searchInput}
-                                onChange={(e) =>
-                                    handleSearchChange(e.target.value)
-                                }
-                                placeholder="بحث في السجلات..."
-                                className="w-[220px] pe-8"
-                            />
-                        </div>
-                        <Select
-                            dir="rtl"
-                            value={filters.type}
-                            onValueChange={(value) =>
-                                visit({ type: value as PageFilters["type"] })
-                            }
-                        >
-                            <SelectTrigger className="w-[140px]">
-                                <SelectValue placeholder="نوع السجل" />
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="all">الكل</SelectItem>
-                                <SelectItem value="user">مستخدمين</SelectItem>
-                                <SelectItem value="student">طلاب</SelectItem>
-                                <SelectItem value="guardian">
-                                    أولياء أمور
-                                </SelectItem>
-                                <SelectItem value="payment">مدفوعات</SelectItem>
-                                <SelectItem value="program">برامج</SelectItem>
-                                <SelectItem value="program_session">
-                                    حصص
-                                </SelectItem>
-                                <SelectItem value="attendance">حضور</SelectItem>
-                            </SelectContent>
-                        </Select>
-
-                        <Select
-                            dir="rtl"
-                            value={filters.sort}
-                            onValueChange={(value) =>
-                                visit({ sort: value as "asc" | "desc" })
-                            }
-                        >
-                            <SelectTrigger className="w-[120px]">
-                                <SelectValue placeholder="الترتيب" />
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="desc">الأحدث</SelectItem>
-                                <SelectItem value="asc">الأقدم</SelectItem>
-                            </SelectContent>
-                        </Select>
-
-                        <Button
-                            variant="outline"
-                            onClick={() => setSheetOpen(true)}
-                            className="gap-2"
-                        >
-                            <SlidersHorizontal className="size-4" />
-                            فلاتر متقدمة
-                        </Button>
-                    </div>
-                </div>
-
-                {activeChips.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-2">
-                        {activeChips.map((chip) => (
-                            <button
-                                key={chip.key}
-                                type="button"
-                                onClick={() => clearChip(chip.key)}
-                                className="inline-flex items-center gap-1 rounded-full border bg-muted px-3 py-1 text-xs hover:bg-muted/70"
-                            >
-                                <span>{chip.label}</span>
-                                <X className="size-3" />
-                            </button>
+            <div className="flex flex-wrap items-center gap-2">
+                <SearchInput value={search} onValueChange={changeSearch} placeholder="ابحث في السجلّات" />
+                <Select value={filters.type} onValueChange={(value) => visit({ type: value as PageFilters["type"] })}>
+                    <SelectTrigger className="w-40" aria-label="نوع السجل">
+                        <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem value="all">كل الأنواع</SelectItem>
+                        {Object.entries(TYPES).map(([value, { plural }]) => (
+                            <SelectItem key={value} value={value}>
+                                {plural}
+                            </SelectItem>
                         ))}
-                    </div>
-                )}
-
-                <LogFilters
-                    open={sheetOpen}
-                    onOpenChange={setSheetOpen}
-                    filters={{
-                        causer_id: filters.causer_id,
-                        event: filters.event,
-                        date_preset: filters.date_preset,
-                        date_from: filters.date_from,
-                        date_to: filters.date_to,
-                    }}
-                    causerOptions={causerOptions}
-                    onApply={handleApplyAdvanced}
-                />
-
-                {logs.data.length !== 0 ? (
-                    <Card>
-                        <CardContent className="p-0">
-                            <InfiniteScroll
-                                data="logs"
-                                preserveUrl
-                                loading={() => (
-                                    <div className="flex items-center justify-center py-3 border-t">
-                                        <div className="size-4 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-                                        <span className="mr-2 text-xs text-muted-foreground">
-                                            جاري التحميل...
-                                        </span>
-                                    </div>
-                                )}
-                            >
-                                {logs.data.map((log, index) => {
-                                    const typeConfig = getTypeConfig(log.type);
-                                    const Icon = typeConfig.icon;
-
-                                    return (
-                                        <div
-                                            key={`${log.id}-${log.type}-${index}`}
-                                            className="flex items-start gap-3 px-4 py-2.5 border-b last:border-b-0 hover:bg-muted/30 transition-colors"
-                                        >
-                                            <div className="flex-1 min-w-0">
-                                                <div className="flex items-center gap-2">
-                                                    <div
-                                                        className={`p-1.5 rounded-md border shrink-0 ${typeConfig.bg}`}
-                                                    >
-                                                        <Icon className="size-3.5" />
-                                                    </div>
-                                                    <span className="font-medium text-sm">
-                                                        {log.description}
-                                                    </span>
-                                                    <span
-                                                        className={`px-1.5 py-0.5 rounded text-[10px] ${typeConfig.bg}`}
-                                                    >
-                                                        {typeConfig.label}
-                                                    </span>
-                                                </div>
-                                                <div className="flex items-center gap-1 text-[11px] text-muted-foreground mt-0.5 mr-8">
-                                                    <User className="size-3" />
-                                                    {log.causer?.name || "النظام"}
-                                                </div>
-                                                {log.properties && (
-                                                    <div className="mr-8">
-                                                        <PropertyDisplay
-                                                            properties={log.properties}
-                                                            showInline
-                                                        />
-                                                    </div>
-                                                )}
-                                                {log.properties && (
-                                                    <div className="mr-8 mt-1">
-                                                        <PropertyDisplay
-                                                            properties={log.properties}
-                                                        />
-                                                    </div>
-                                                )}
-                                            </div>
-
-                                            <span className="shrink-0 text-[11px] text-muted-foreground mt-1">
-                                                {formatDate(log.created_at)}
-                                            </span>
-                                        </div>
-                                    );
-                                })}
-                            </InfiniteScroll>
-                        </CardContent>
-                    </Card>
-                ) : (
-                    <Card>
-                        <CardContent className="py-8 text-center">
-                            <Clock className="size-10 mx-auto text-muted-foreground mb-3" />
-                            <p className="text-muted-foreground text-sm">
-                                لا توجد سجلات
-                            </p>
-                        </CardContent>
-                    </Card>
-                )}
+                    </SelectContent>
+                </Select>
+                <Select value={filters.sort} onValueChange={(value) => visit({ sort: value as "asc" | "desc" })}>
+                    <SelectTrigger className="w-36" aria-label="الترتيب">
+                        <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem value="desc">الأحدث أولًا</SelectItem>
+                        <SelectItem value="asc">الأقدم أولًا</SelectItem>
+                    </SelectContent>
+                </Select>
+                <Button variant="outline" onClick={() => setFiltersOpen(true)}>
+                    <SlidersHorizontal className="h-4 w-4" />
+                    تصفية متقدمة
+                </Button>
             </div>
+
+            {active.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2">
+                    {active.map((chip) => (
+                        <button
+                            key={chip.label}
+                            type="button"
+                            onClick={() => visit(chip.clear)}
+                            aria-label={`إزالة ${chip.label}`}
+                            className="inline-flex h-9 items-center gap-2 rounded-full bg-subtle px-4 text-body-sm font-medium hover:bg-subtle-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                            {chip.label}
+                            <X className="h-3.5 w-3.5" aria-hidden />
+                        </button>
+                    ))}
+                </div>
+            )}
+
+            <LogFilters
+                open={filtersOpen}
+                onOpenChange={setFiltersOpen}
+                filters={{
+                    causer_id: filters.causer_id,
+                    event: filters.event,
+                    date_preset: filters.date_preset,
+                    date_from: filters.date_from,
+                    date_to: filters.date_to,
+                }}
+                causerOptions={causerOptions}
+                onApply={visit}
+            />
+
+            {logs.data.length === 0 ? (
+                <EmptyState
+                    icon={History}
+                    title="لا توجد سجلّات"
+                    description="غيّر البحث أو المرشّحات لعرض سجلّات أخرى."
+                    className="rounded-xl border"
+                />
+            ) : (
+                <InfiniteScroll
+                    data="logs"
+                    preserveUrl
+                    loading={() => (
+                        <div className="flex items-center justify-center gap-2 py-4 text-body-sm text-fg-muted">
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                            جارٍ التحميل...
+                        </div>
+                    )}
+                >
+                    <ul className="divide-y rounded-xl border">
+                        {logs.data.map((log, index) => (
+                            <LogRow key={`${log.id}-${log.type}-${index}`} log={log} />
+                        ))}
+                    </ul>
+                </InfiniteScroll>
+            )}
         </DashboardLayout>
+    );
+}
+
+function LogRow({ log }: { log: TActivityLog }) {
+    const [open, setOpen] = useState(false);
+    const { icon: Icon, label } = TYPES[log.type] ?? { icon: Clock, label: OTHER_TYPES[log.type] ?? log.type };
+    const properties = log.properties ?? {};
+    const inline = Object.entries(INLINE_PROPERTIES).filter(([key]) => properties[key] != null);
+    const hasDetails = ["old", "new", "attributes"].some((key) => key in properties);
+
+    return (
+        <li className="flex items-start gap-3 p-4">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-subtle text-fg-secondary">
+                <Icon className="h-4 w-4" strokeWidth={1.75} aria-hidden />
+            </span>
+            <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-semibold">{log.description}</span>
+                    <Badge variant="secondary">{label}</Badge>
+                </div>
+                <p className="text-body-xs text-fg-muted">
+                    {log.causer?.name || "النظام"}
+                    {inline.map(([key, name]) => ` · ${name}: ${String(properties[key])}`)}
+                </p>
+                {hasDetails && (
+                    <button
+                        type="button"
+                        onClick={() => setOpen((value) => !value)}
+                        aria-expanded={open}
+                        className="mt-1 inline-flex min-h-6 items-center gap-1 rounded-sm text-body-xs font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                        {open ? "إخفاء التفاصيل" : "عرض التفاصيل"}
+                        <ChevronDown className={`h-3.5 w-3.5 transition-transform ${open ? "rotate-180" : ""}`} />
+                    </button>
+                )}
+                {open && <JsonView data={properties} />}
+            </div>
+            <time dateTime={log.created_at} className="shrink-0 text-body-xs text-fg-muted">
+                {logTime(log.created_at)}
+            </time>
+        </li>
     );
 }

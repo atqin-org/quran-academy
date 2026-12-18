@@ -1,251 +1,121 @@
-import { BookOpenCheck, RotateCcw } from "lucide-react";
-import {
-    Dialog,
-    DialogContent,
-    DialogHeader,
-    DialogTitle,
-} from "@/Components/ui/dialog";
-import { ScrollArea } from "@/Components/ui/scroll-area";
+import { ArrowDownUp, BookOpen, Repeat } from "lucide-react";
+import EmptyState from "@/Components/shared/EmptyState";
+import ProgressRow from "@/Components/shared/ProgressRow";
+import { RatingTag } from "@/Components/shared/StatusTag";
 import { Button } from "@/Components/ui/button";
-import { Badge } from "@/Components/ui/badge";
-import { cn } from "@/lib/utils";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/Components/ui/dialog";
+import { memorizedHizbs } from "@/lib/domain";
 import RepetitionsBar from "./RepetitionsBar";
-import type { Rating, RecentActivity, TestedThumn } from "./types";
-
-interface TestedHizb {
-    hizb_number: number;
-    rating: Rating | null;
-}
-
-interface StudentForProgress {
-    id: number;
-    first_name: string;
-    last_name: string;
-    last_hizb_ascending: number | null;
-    last_hizb_descending: number | null;
-    tested_thumns: TestedThumn[];
-    tested_hizbs: TestedHizb[];
-    recent_activities: RecentActivity[];
-}
+import type { Rating, RecentActivity } from "./types";
 
 interface Props {
     open: boolean;
     onOpenChange: (open: boolean) => void;
-    student: StudentForProgress;
-    onAddMemorization: () => void;
-    onAddRepetition: () => void;
+    student: {
+        id: number;
+        first_name: string;
+        last_name: string;
+        memorization_direction?: "ascending" | "descending";
+        last_hizb_ascending?: number | null;
+        last_hizb_descending?: number | null;
+        tested_hizbs?: { hizb_number: number; rating: Rating | null }[];
+        recent_activities?: RecentActivity[];
+    };
+    onChangeDirection: () => void;
+    /** Missing when the student's status does not allow recording. */
+    onAddMemorization?: () => void;
+    onAddRepetition?: () => void;
 }
 
-const RATING_LABELS: Record<Rating, string> = {
-    great: "جيد جدا",
-    good: "ممتاز",
-    mid: "جيد",
-    bad: "ضعيف",
-    not_memorized: "لم يحفظ",
-};
+function activityTitle({ type, hizb_number, thoman_number, count }: RecentActivity): string {
+    const place = [
+        hizb_number !== null && `الحزب ${hizb_number}`,
+        thoman_number !== null && `الثمن ${thoman_number}`,
+        type === "repetition" && count !== null && `${count} أثمان`,
+    ].filter(Boolean);
 
-const RATING_BADGE_CLASSES: Record<Rating, string> = {
-    great: "border-green-200 bg-green-50 text-green-700",
-    good: "border-emerald-200 bg-emerald-50 text-emerald-700",
-    mid: "border-amber-200 bg-amber-50 text-amber-700",
-    bad: "border-red-200 bg-red-50 text-red-700",
-    not_memorized: "border-slate-200 bg-slate-50 text-slate-700",
-};
-
-function calculateMemorized(ascending: number | null, descending: number | null): number {
-    const a = ascending ?? 0;
-    const d = descending ? 60 - descending + 1 : 0;
-    let overlap = 0;
-    if (ascending && descending && ascending >= descending) {
-        overlap = ascending - descending + 1;
-    }
-    return Math.min(60, Math.max(0, a + d - overlap));
-}
-
-function activityLabel(a: RecentActivity): string {
-    if (a.type === "memorization") {
-        if (a.hizb_number !== null && a.thoman_number !== null) {
-            return `الحزب ${a.hizb_number} - الثمن ${a.thoman_number}`;
-        }
-        if (a.hizb_number !== null) {
-            return `الحزب ${a.hizb_number}`;
-        }
-        return "حفظ";
-    }
-    if (a.hizb_number !== null) {
-        return `الحزب ${a.hizb_number}`;
-    }
-    return "تكرار";
-}
-
-function activityDetail(a: RecentActivity): string {
-    if (a.type === "repetition" && a.count !== null) {
-        return `${a.count} ثمن`;
-    }
-    return "";
-}
-
-function ProgressCard({
-    label,
-    percentage,
-    detail,
-    icon,
-    tone,
-}: {
-    label: string;
-    percentage: number;
-    detail: string;
-    icon: React.ReactNode;
-    tone: "memorization" | "repetition";
-}) {
-    const toneClasses =
-        tone === "memorization"
-            ? {
-                wrapper: "border-emerald-200 bg-emerald-50",
-                label: "text-emerald-900",
-                bar: "bg-emerald-500",
-                track: "bg-emerald-200/60",
-                icon: "bg-emerald-500 text-white",
-            }
-            : {
-                wrapper: "border-amber-200 bg-amber-50",
-                label: "text-amber-900",
-                bar: "bg-amber-500",
-                track: "bg-amber-200/60",
-                icon: "bg-amber-500 text-white",
-            };
-
-    return (
-        <div className={cn("flex flex-col gap-3 rounded-xl border p-4", toneClasses.wrapper)}>
-            <div className="flex items-center justify-between">
-                <span className={cn("font-medium", toneClasses.label)}>{label}</span>
-                <span className={cn("flex h-8 w-8 items-center justify-center rounded-full", toneClasses.icon)}>
-                    {icon}
-                </span>
-            </div>
-            <div className={cn("relative h-2 w-full overflow-hidden rounded-full", toneClasses.track)}>
-                <div
-                    className={cn("absolute inset-y-0 start-0 transition-all", toneClasses.bar)}
-                    style={{ width: `${percentage}%` }}
-                />
-            </div>
-            <div className={cn("flex items-center justify-between text-sm font-semibold tabular-nums", toneClasses.label)}>
-                <span>{percentage}%</span>
-                <span>{detail}</span>
-            </div>
-        </div>
-    );
+    return [type === "memorization" ? "حفظ" : "تكرار", ...place].join(" · ");
 }
 
 export default function StudentProgressModal({
     open,
     onOpenChange,
     student,
+    onChangeDirection,
     onAddMemorization,
     onAddRepetition,
 }: Props) {
-    const memorizedCount = calculateMemorized(student.last_hizb_ascending, student.last_hizb_descending);
-    const memorizedPercentage = Math.round((memorizedCount / 60) * 100);
-
-    const testedHizbs = new Set(student.tested_thumns.map((t) => t.hizb_number)).size;
-    const testedPercentage = Math.round((testedHizbs / 60) * 100);
+    const testedHizbs = student.tested_hizbs ?? [];
+    const activities = student.recent_activities ?? [];
+    const ascending = student.memorization_direction === "ascending";
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="max-w-2xl gap-0 p-0">
-                <DialogHeader className="border-b px-6 py-4">
-                    <div className="space-y-1">
-                        <DialogTitle className="text-base">
-                            {student.first_name} {student.last_name}
-                        </DialogTitle>
-                        <p className="text-xs text-muted-foreground">رقم الطالب: #{student.id}</p>
-                    </div>
+            <DialogContent className="flex max-h-[92vh] max-w-xl flex-col gap-0 overflow-hidden p-0">
+                <DialogHeader className="px-6 pb-4 pt-6">
+                    <DialogTitle>
+                        {student.first_name} {student.last_name}
+                    </DialogTitle>
+                    <DialogDescription>رقم {student.id}</DialogDescription>
                 </DialogHeader>
 
-                <ScrollArea className="max-h-[70vh]" dir="rtl">
-                    <div className="space-y-6 px-6 py-4" dir="rtl">
-                        <div className="space-y-3">
-                            <h3 className="text-sm font-semibold">نظرة عامة على التقدم</h3>
-                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                                <div className="flex flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4">
-                                    <div className="flex items-center justify-between">
-                                        <span className="font-medium text-amber-900">التكرار</span>
-                                        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-amber-500 text-white">
-                                            <RotateCcw className="h-4 w-4" />
-                                        </span>
-                                    </div>
-                                    <RepetitionsBar testedHizbs={student.tested_hizbs} showLabels={false} />
-                                    <div className="flex items-center justify-between text-sm font-semibold tabular-nums text-amber-900">
-                                        <span>{testedPercentage}%</span>
-                                        <span>{testedHizbs}/60 حزب</span>
-                                    </div>
-                                </div>
-                                <ProgressCard
-                                    label="الحفظ"
-                                    percentage={memorizedPercentage}
-                                    detail={`${memorizedCount}/60 حزب`}
-                                    icon={<BookOpenCheck className="h-4 w-4" />}
-                                    tone="memorization"
-                                />
-                            </div>
+                <div className="scrollbar-wraper flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 pb-6">
+                    <section className="flex flex-col gap-4 rounded-xl bg-subtle p-4">
+                        <div className="flex items-center justify-between gap-3">
+                            <h3 className="text-h5 font-bold">التقدّم</h3>
+                            <Button variant="outline" size="sm" onClick={onChangeDirection}>
+                                <ArrowDownUp className="h-4 w-4" />
+                                {ascending ? "تصاعدي (1 ← 60)" : "تنازلي (60 ← 1)"}
+                            </Button>
                         </div>
+                        <ProgressRow
+                            label="حفظ"
+                            value={memorizedHizbs(student.last_hizb_ascending, student.last_hizb_descending)}
+                        />
+                        <ProgressRow label="تكرار" value={testedHizbs.length} tone="tikrar" />
+                        {testedHizbs.length > 0 && <RepetitionsBar testedHizbs={testedHizbs} />}
+                    </section>
 
-                        <div className="space-y-3">
-                            <h3 className="text-sm font-semibold">النشاطات الأخيرة</h3>
-                            {student.recent_activities.length === 0 ? (
-                                <p className="rounded-md border border-dashed p-4 text-center text-xs text-muted-foreground">
-                                    لا توجد نشاطات مسجلة بعد
-                                </p>
-                            ) : (
-                                <ul className="divide-y rounded-md border">
-                                    {student.recent_activities.map((a, i) => (
-                                        <li key={i} className="flex items-center justify-between gap-3 px-3 py-2">
-                                            <div className="flex items-center gap-3">
-                                                <span
-                                                    className={cn(
-                                                        "h-2 w-2 shrink-0 rounded-full",
-                                                        a.type === "memorization" ? "bg-emerald-500" : "bg-amber-500",
-                                                    )}
-                                                />
-                                                <div className="space-y-0.5">
-                                                    <p className="text-sm font-medium">{activityLabel(a)}</p>
-                                                    {activityDetail(a) && (
-                                                        <p className="text-xs text-muted-foreground">{activityDetail(a)}</p>
-                                                    )}
+                    <section className="flex flex-col gap-2">
+                        <h3 className="text-h5 font-bold">آخر النشاطات</h3>
+                        {activities.length === 0 ? (
+                            <EmptyState icon={BookOpen} title="لا نشاطات مسجّلة بعد" className="py-6" />
+                        ) : (
+                            <ul className="divide-y">
+                                {activities.map((activity, index) => {
+                                    const Icon = activity.type === "memorization" ? BookOpen : Repeat;
+                                    return (
+                                        <li key={index} className="flex items-center gap-3 py-3">
+                                            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-subtle text-fg-secondary">
+                                                <Icon className="h-4 w-4" strokeWidth={1.75} aria-hidden />
+                                            </span>
+                                            <div className="min-w-0 flex-1">
+                                                <div className="text-sm font-semibold">{activityTitle(activity)}</div>
+                                                <div className="text-body-xs text-fg-muted">
+                                                    {activity.date?.split("-").reverse().join("/")}
                                                 </div>
                                             </div>
-                                            <div className="flex items-center gap-2">
-                                                {a.rating && (
-                                                    <Badge variant="outline" className={cn("text-[10px]", RATING_BADGE_CLASSES[a.rating])}>
-                                                        {RATING_LABELS[a.rating]}
-                                                    </Badge>
-                                                )}
-                                                <span className="text-xs text-muted-foreground tabular-nums">{a.date ?? ""}</span>
-                                            </div>
+                                            {activity.rating && <RatingTag rating={activity.rating} />}
                                         </li>
-                                    ))}
-                                </ul>
-                            )}
-                        </div>
-                    </div>
-                </ScrollArea>
-
-                <div className="grid grid-cols-2 gap-3 border-t bg-muted/40 px-6 py-4">
-                    <Button
-                        onClick={onAddMemorization}
-                        className="gap-2 bg-emerald-600 text-white hover:bg-emerald-700"
-                    >
-                        <BookOpenCheck className="h-4 w-4" />
-                        إضافة حفظ
-                    </Button>
-                    <Button
-                        onClick={onAddRepetition}
-                        className="gap-2 bg-amber-600 text-white hover:bg-amber-700"
-                    >
-                        <RotateCcw className="h-4 w-4" />
-                        إضافة تكرار
-                    </Button>
+                                    );
+                                })}
+                            </ul>
+                        )}
+                    </section>
                 </div>
+
+                {(onAddMemorization || onAddRepetition) && (
+                    <div className="grid grid-cols-2 gap-2 border-t px-6 py-4">
+                        <Button variant="outline" onClick={onAddMemorization}>
+                            <BookOpen className="h-4 w-4" />
+                            تسجيل الحفظ
+                        </Button>
+                        <Button variant="outline" onClick={onAddRepetition}>
+                            <Repeat className="h-4 w-4" />
+                            تسجيل التكرار
+                        </Button>
+                    </div>
+                )}
             </DialogContent>
         </Dialog>
     );

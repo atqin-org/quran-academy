@@ -1,4 +1,7 @@
-import { Card, CardContent, CardHeader, CardTitle } from "@/Components/ui/card";
+import { ReactNode } from "react";
+import { useSortable } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import { EyeOff, GripVertical, MoreVertical } from "lucide-react";
 import { Button } from "@/Components/ui/button";
 import {
     DropdownMenu,
@@ -9,74 +12,51 @@ import {
 } from "@/Components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { Widget } from "@/types";
-import { useSortable } from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
-import { EyeOff, GripVertical, MoreVertical } from "lucide-react";
-import { ReactNode } from "react";
 
-interface Props {
+interface WidgetWrapperProps {
     widget: Widget;
     title: string;
-    icon?: ReactNode;
     children: ReactNode;
-    onToggleVisibility?: (id: string) => void;
-    isLoading?: boolean;
+    onToggleVisibility: (id: string) => void;
+    isLoading: boolean;
     menuItems?: ReactNode;
 }
 
 export default function WidgetWrapper({
     widget,
     title,
-    icon,
     children,
     onToggleVisibility,
     isLoading,
     menuItems,
-}: Props) {
-    const {
-        attributes,
-        listeners,
-        setNodeRef,
-        transform,
-        transition,
-        isDragging,
-    } = useSortable({ id: widget.id });
-
-    const style = {
-        transform: CSS.Transform.toString(transform),
-        transition,
-    };
-
-    if (!widget.visible) {
-        return null;
-    }
+}: WidgetWrapperProps) {
+    const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: widget.id });
 
     return (
-        <Card
+        <section
             ref={setNodeRef}
-            style={style}
+            style={{ transform: CSS.Transform.toString(transform), transition }}
             className={cn(
-                "relative overflow-hidden transition-all h-[280px]",
-                isDragging && "opacity-50 shadow-lg ring-2 ring-primary z-50",
+                "flex h-[300px] flex-col gap-3 rounded-xl border bg-card p-5",
+                isDragging && "relative z-50 opacity-80 shadow-float ring-2 ring-ring",
                 isLoading && "animate-pulse"
             )}
         >
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 py-3 px-4">
-                <div className="flex items-center gap-2">
-                    <button
-                        {...attributes}
-                        {...listeners}
-                        className="cursor-grab touch-none hover:text-primary active:cursor-grabbing"
-                    >
-                        <GripVertical className="h-4 w-4 text-muted-foreground" />
-                    </button>
-                    {icon}
-                    <CardTitle className="text-base font-semibold">{title}</CardTitle>
-                </div>
-
+            <div className="flex items-center gap-1">
+                <h2 className="min-w-0 flex-1 truncate text-h4 font-bold">{title}</h2>
+                <button
+                    type="button"
+                    {...attributes}
+                    {...listeners}
+                    aria-label={`تغيير مكان ${title}`}
+                    title="اسحب لتغيير المكان"
+                    className="flex size-9 cursor-grab touch-none items-center justify-center rounded-lg text-fg-subtle transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
+                >
+                    <GripVertical className="h-4 w-4" />
+                </button>
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon" className="h-7 w-7">
+                        <Button variant="ghost" size="icon" className="size-9" aria-label={`خيارات ${title}`}>
                             <MoreVertical className="h-4 w-4" />
                         </Button>
                     </DropdownMenuTrigger>
@@ -87,18 +67,14 @@ export default function WidgetWrapper({
                                 <DropdownMenuSeparator />
                             </>
                         )}
-                        <DropdownMenuItem
-                            onClick={() => onToggleVisibility?.(widget.id)}
-                        >
-                            <EyeOff className="ml-2 h-4 w-4" />
+                        <DropdownMenuItem onSelect={() => onToggleVisibility(widget.id)}>
+                            <EyeOff className="h-4 w-4 text-fg-muted" />
                             إخفاء
                         </DropdownMenuItem>
                     </DropdownMenuContent>
                 </DropdownMenu>
-            </CardHeader>
-            <CardContent className="h-[calc(100%-52px)] px-4 pb-4 overflow-auto">
-                {children}
-            </CardContent>
-        </Card>
+            </div>
+            <div className="scrollbar-wraper min-h-0 flex-1 overflow-auto">{children}</div>
+        </section>
     );
 }

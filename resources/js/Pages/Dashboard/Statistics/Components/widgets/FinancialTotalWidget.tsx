@@ -1,40 +1,20 @@
+import { DetailList, DetailRow } from "@/Components/shared/DetailList";
+import { money } from "@/lib/domain";
 import { Statistics } from "@/types";
-import { Banknote, TrendingUp } from "lucide-react";
+import Figure from "../Figure";
 
-interface Props {
-    statistics: Statistics;
-}
-
-export default function FinancialTotalWidget({ statistics }: Props) {
+export default function FinancialTotalWidget({ statistics }: { statistics: Statistics }) {
     const { financial } = statistics;
 
     return (
-        <div className="flex flex-col justify-center h-full">
-            <div className="flex items-center gap-2 text-muted-foreground mb-2">
-                <Banknote className="h-5 w-5" />
-                <span className="text-sm">إجمالي الإيرادات</span>
-            </div>
-            <div className="text-3xl font-bold text-primary">
-                {financial.total_revenue.toLocaleString("ar-DZ")} د.ج
-            </div>
-            <div className="flex items-center gap-4 mt-3 text-sm text-muted-foreground">
-                <div className="flex items-center gap-1">
-                    <span>الخصومات:</span>
-                    <span className="text-red-500">
-                        -{financial.total_discount.toLocaleString("ar-DZ")} د.ج
-                    </span>
-                </div>
-            </div>
-            <div className="flex items-center gap-2 mt-2 text-sm">
-                <TrendingUp className="h-4 w-4 text-green-500" />
-                <span>الصافي: </span>
-                <span className="font-semibold text-green-600">
-                    {financial.net_revenue.toLocaleString("ar-DZ")} د.ج
-                </span>
-            </div>
-            <div className="mt-2 text-xs text-muted-foreground">
-                عدد المدفوعات: {financial.payment_count}
-            </div>
-        </div>
+        <Figure value={money(financial.total_revenue)}>
+            <DetailList>
+                <DetailRow label="الخصومات">{money(financial.total_discount)}</DetailRow>
+                <DetailRow label="الصافي">
+                    <span className="font-bold text-success-fg">{money(financial.net_revenue)}</span>
+                </DetailRow>
+                <DetailRow label="عدد المدفوعات">{String(financial.payment_count)}</DetailRow>
+            </DetailList>
+        </Figure>
     );
 }

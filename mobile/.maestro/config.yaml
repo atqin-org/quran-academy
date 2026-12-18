@@ -1,0 +1,14 @@
+# Run in this order: each flow continues from where the previous one left the app.
+# The files under common/ are shared steps, not scenarios.
+flows:
+  - 01-sign-in.yaml
+  - 02-attendance.yaml
+  - 03-settings.yaml
+  - 04-offline.yaml
+executionOrder:
+  continueOnFailure: false
+  flowsOrder:
+    - 01-sign-in
+    - 02-attendance
+    - 03-settings
+    - 04-offline

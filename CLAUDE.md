@@ -387,6 +387,23 @@ export default () => (
 
 This block is hand-maintained — keep edits minimal and outside the `<laravel-boost-guidelines>` block above (that section is auto-managed).
 
+## Repository
+
+- **Monorepo**: the Laravel + Inertia web app is the repository root; the Expo mobile app is in `mobile/` with its own `package.json`, lockfile and `AGENTS.md`. They are not npm workspaces. Run mobile commands from `mobile/`.
+- **Actual versions**: Laravel 13, Inertia 3, React 19, Pest 4, Tailwind 3. The versions listed in the Boost block above are out of date.
+- **Mobile-only commits use the `mobile` scope** (`feat(mobile): …`), which keeps them from releasing a new web version.
+- **Not in git**: `figma/` (design reference) and `fonts/` (the owner's Thmanyah originals). The Thmanyah licence forbids publishing the files and the repository is public, so the apps use Noto Naskh Arabic for headings instead. Do not add Thmanyah files to either app.
+
+## Redesign
+
+- `REDESIGN_PLAN.md` is the plan. Figma decides the look only; the existing Laravel business logic always stays as it is.
+- **Design tokens** live in `resources/css/app.css` (web) and `mobile/src/theme/tokens.ts` (mobile). Change both together: `tests/Unit/DesignTokensTest.php` fails if they differ. Never use a raw palette colour or a fixed Tailwind colour class in new code.
+- New size or shadow names must also be added to `extendTailwindMerge` in `resources/js/lib/utils.ts`, or `cn()` drops them. Never name a shadow after a colour (`shadow-card` would also tint the shadow).
+- **No fixed colours**: `tests/Unit/DesignTokensTest.php` fails on any `bg-gray-100`, `text-red-600`, `bg-white`, hex colour and the like under `resources/js`. Use the semantic classes (`bg-subtle`, `text-fg-muted`, `border-border-strong`, `text-danger-fg`, `bg-overlay`…).
+- **Labels and colours of stored values** (attendance status, rating, role, balance state) come from `resources/js/lib/domain.ts`. Do not write another map of them in a page.
+- **Build pages from `resources/js/Components/shared/`**: `PageHeader` (breadcrumbs, title, actions, bell), `SectionCard`, `Field`, `StatCard`, `EmptyState`, `Banner`, `Chip`, `FilterMenu`, `SearchInput`, `Segmented`, `Stepper`, `DateInput`, `DigitsInput`, `ConfirmDialog`, `DetailList`, `StatusTag`, `LinkPagination`. Use `ConfirmDialog` instead of `confirm()`.
+- Every page must work in light and dark (`next-themes`, switch in the account menu) and at 390 px wide.
+
 ## User preferences
 
 - **Replies**: short and direct. State what changed and what file paths were touched; don't restate the request or pad with summaries.
@@ -398,16 +415,18 @@ This block is hand-maintained — keep edits minimal and outside the `<laravel-b
 ## RTL & UI conventions
 
 - **Project is RTL-only** (Arabic). `<html dir="rtl">` is set in `resources/views/app.blade.php`. Never use physical-side Tailwind classes (`ml-*`, `mr-*`, `pl-*`, `pr-*`, `left-*`, `right-*`, `border-l/r`, `rounded-l/r`, `text-left`, `text-right`). Use logical equivalents: `ms-*`, `me-*`, `ps-*`, `pe-*`, `start-*`, `end-*`, `border-s/e`, `rounded-s/e`, `text-start`, `text-end`.
-- **Radix primitives need explicit `dir="rtl"`** — Radix `Tabs`, `ScrollArea`, `Select`, `DropdownMenu`, `Popover` default to LTR without a `DirectionProvider` and **do not inherit** from a parent `dir="rtl"`. Always pass `dir="rtl"` explicitly when nesting these inside a modal/sheet, otherwise the grid columns reverse and labels stick to the wrong edge.
+- **Radix primitives and direction** — Radix does not inherit `dir="rtl"` from a parent. The wrappers in `Components/ui` (`Tabs`, `Select`, `DropdownMenu`, `Popover`, `Dialog`, `Sheet`) now default to `dir="rtl"`, so pages no longer pass it. `ScrollArea` still needs `dir="rtl"`; when you add a new Radix primitive, give its wrapper the same default.
 - **Label + control stacking**: shadcn `<Label>` is inline (label default). If you pair it with an inline-level control (e.g. `inline-flex` segmented buttons), they collapse onto the same line. Either make the control block-level (`flex w-fit`) or wrap the Label so it gets its own line. shadcn `<SelectTrigger>` and `<Input>` are already block-level — safe.
-- **No native `<input type="number">`** — the browser spinner arrows and scroll-wheel mutation are unwanted. Use a custom +/− stepper with `type="text"`, `inputMode="numeric"`, `pattern="[0-9]*"`, and digit-only filtering. See `resources/js/Components/Repetitions/ThumnButton.tsx` (`MistakesStepper`).
+- **No native `<input type="number">`** — the browser spinner arrows and scroll-wheel mutation are unwanted. Use a custom +/− stepper with `type="text"`, `inputMode="numeric"`, `pattern="[0-9]*"`, and digit-only filtering. Use `Components/shared/DigitsInput.tsx`, or see `MistakesStepper` in `resources/js/Components/Repetitions/ThumnButton.tsx`.
 - **Inertia local-state sync**: Inertia pages that copy a prop into `useState(initialProps)` (e.g. for optimistic UI) must add `useEffect(() => setLocal(initialProps), [initialProps])` — otherwise `router.reload({ only: [...] })` after a save updates the props but leaves the local state stale (visible as dots/bars that don't refresh). See [resources/js/Pages/Dashboard/Sessions/Attendance.tsx](resources/js/Pages/Dashboard/Sessions/Attendance.tsx) (`students` state).
 
 ## Color semantics (ratings & status)
 
-- Rating values are `good | mid | bad` (Arabic display: `جيد / متوسط / ضعيف`).
-- Color mapping: **good → emerald-500**, **mid → amber-500**, **bad → red-500**.
-- **Theme colors** by domain: memorization (`حفظ`) = emerald; repetition (`تكرار`) = amber.
+- Rating values are `great | good | mid | bad | not_memorized` (Arabic display: `جيد جدا / جيد / متوسط / ضعيف / لم يحفظ`).
+- Colour is a small signal (text, icon or dot) on a grey surface, always with a word or icon next to it. Use the `rating-*`, `present`/`absent`/`excused`/`late`/`kicked`, `success`/`danger`/`warning`/`info` and `progress-*` tokens.
+- Color mapping: **great → green**, **good → neutral**, **mid → orange**, **bad → red**, **not_memorized → muted grey**.
+- **Progress bars**: memorization (`حفظ`) = `progress-hifdh` (ink); repetition (`تكرار`) = `progress-tikrar` (grey).
+- Pages that have not been redesigned yet still use the old emerald/amber/red classes; replace them when you restyle the page, not before.
 - **Aggregated indicator dots** (e.g. on the `تكرار` row button) use the "all-or-amber" rule: green only when **every** rated section is `good`, red only when **every** rated section is `bad`, anything else (mixed or any `mid`) is amber.
 
 ## Domain glossary

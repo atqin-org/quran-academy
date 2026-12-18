@@ -1,3 +1,10 @@
+## [0.1.13](https://github.com/atqin-org/quran-academy/compare/v0.1.12...v0.1.13) (2026-12-18)
+
+
+### Features
+
+* add flash toast notifications for success and error messages ([57a6f8d](https://github.com/atqin-org/quran-academy/commit/57a6f8d7480d4c6338623d7bd83774260eb2e9c3))
+
 ## [0.1.12](https://github.com/atqin-org/quran-academy/compare/v0.1.11...v0.1.12) (2026-12-04)
 
 

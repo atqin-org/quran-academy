@@ -1,0 +1,182 @@
+# Records attendance, memorization and repetition on the running session.
+# The ids come from .maestro/backend/seed.php's output.
+appId: host.exp.exponent
+name: 02-attendance
+env:
+  LIVE_SESSION: "572"
+  STUDENT: "501" # نذير مصطفاوي: memorized ahzab 46–60
+  LATE_STUDENT: "502"
+  NO_ENVELOPE_STUDENT: "505" # فيصل الحربي: nothing memorized yet
+onFlowStart:
+  - runFlow: common/dismiss-expo-popup.yaml
+---
+- assertVisible: حصة اليوم.*
+- tapOn:
+    id: session-open-${LIVE_SESSION}
+- extendedWaitUntil:
+    visible: سُجّل 0 من 7
+    timeout: 30000
+
+# Mark the student present. The roster is sorted by first name, so they are further down.
+- runFlow: common/dismiss-expo-popup.yaml
+- scrollUntilVisible:
+    element:
+      id: status-${STUDENT}-present
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: status-${STUDENT}-present
+
+# Memorization: hizb 45, thumn 3, rated "جيد جدًا". The envelope grows from 15 to 16 ahzab.
+- runFlow: common/dismiss-expo-popup.yaml
+- scrollUntilVisible:
+    element:
+      id: hifdh-${STUDENT}
+    direction: DOWN
+- tapOn:
+    id: hifdh-${STUDENT}
+- assertVisible: تسجيل الحفظ
+- tapOn:
+    id: hifdh-position
+- scrollUntilVisible:
+    element:
+      id: option-45
+    direction: DOWN
+- tapOn:
+    id: option-45
+- tapOn:
+    id: thumn-option-3
+- tapOn:
+    id: rating-great
+- tapOn:
+    id: hifdh-save
+- extendedWaitUntil:
+    notVisible:
+      id: hifdh-save
+    timeout: 15000
+- assertVisible: الحزب 45 · الثمن 3 · جيد جدًا
+- extendedWaitUntil:
+    notVisible:
+      id: toast
+    timeout: 10000
+
+# Repetition: hizb 45 with the supervisor listening; thumn 1 correct, thumn 2 a mistake.
+- runFlow: common/dismiss-expo-popup.yaml
+- scrollUntilVisible:
+    element:
+      id: tikrar-${STUDENT}
+    direction: DOWN
+- tapOn:
+    id: tikrar-${STUDENT}
+- tapOn:
+    id: tikrar-hizb-next
+- assertVisible: الحزب 45
+- tapOn:
+    id: tikrar-tester
+- tapOn:
+    id: option-user
+- tapOn:
+    id: thumn-1
+- tapOn:
+    id: thumn-2
+- tapOn:
+    id: thumn-2
+- scrollUntilVisible:
+    element:
+      id: rating-good
+    direction: DOWN
+- assertVisible: عدد الأخطاء
+- tapOn:
+    id: rating-good
+- tapOn:
+    id: tikrar-save
+- extendedWaitUntil:
+    notVisible:
+      id: tikrar-save
+    timeout: 15000
+- assertVisible: الحزب 45 · خطأ واحد · جيد
+- extendedWaitUntil:
+    notVisible:
+      id: toast
+    timeout: 10000
+
+# The student's details show the new progress and list both entries.
+- runFlow: common/dismiss-expo-popup.yaml
+- scrollUntilVisible:
+    element:
+      id: student-${STUDENT}
+    direction: UP
+- tapOn:
+    id: student-${STUDENT}
+- extendedWaitUntil:
+    visible: آخر النشاط
+    timeout: 15000
+- assertVisible: 27%
+- assertVisible: الحزب 45 · الثمن 3
+- tapOn:
+    id: sheet-close
+
+# A student with nothing memorized cannot be given a repetition.
+- runFlow: common/dismiss-expo-popup.yaml
+- scrollUntilVisible:
+    element:
+      id: status-${NO_ENVELOPE_STUDENT}-present
+    direction: UP
+    centerElement: true
+- tapOn:
+    id: status-${NO_ENVELOPE_STUDENT}-present
+- scrollUntilVisible:
+    element:
+      id: tikrar-${NO_ENVELOPE_STUDENT}
+    direction: DOWN
+- assertVisible:
+    id: tikrar-${NO_ENVELOPE_STUDENT}
+    enabled: false
+
+# A late student gets a reason field. (عبد الله sorts above both.)
+- runFlow: common/dismiss-expo-popup.yaml
+- scrollUntilVisible:
+    element:
+      id: status-${LATE_STUDENT}-late_excused
+    direction: UP
+    centerElement: true
+- tapOn:
+    id: status-${LATE_STUDENT}-late_excused
+- scrollUntilVisible:
+    element:
+      id: reason-${LATE_STUDENT}
+    direction: DOWN
+- tapOn:
+    id: reason-${LATE_STUDENT}
+- inputText: traffic
+- hideKeyboard
+
+# Back on the home screen the card shows the new count.
+- runFlow: common/go-back.yaml
+- extendedWaitUntil:
+    visible: سُجّل 3 من 7
+    timeout: 20000
+
+# Reopening the session shows what the server stored, including the typed reason.
+- runFlow: common/dismiss-expo-popup.yaml
+- tapOn:
+    id: session-open-${LIVE_SESSION}
+- extendedWaitUntil:
+    visible: سُجّل 3 من 7
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: toggle-${LATE_STUDENT}
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: toggle-${LATE_STUDENT}
+- scrollUntilVisible:
+    element:
+      id: reason-${LATE_STUDENT}
+    direction: DOWN
+- assertVisible: traffic
+- runFlow: common/go-back.yaml
+- extendedWaitUntil:
+    visible: حصة اليوم.*
+    timeout: 20000

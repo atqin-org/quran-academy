@@ -1,73 +1,32 @@
-import DashboardLayout from "@/Layouts/DashboardLayout";
-import { PageProps } from "@/types";
-import { Head, Link, usePage } from "@inertiajs/react";
-import { TPersonnelFormDB } from "./Types/Personnel";
-import {
-    Card,
-    CardContent,
-    CardHeader,
-} from "@/Components/ui/card";
+import { useEffect, useMemo, useState } from "react";
+import { Head, Link, router, usePage } from "@inertiajs/react";
+import { Copy, MoreHorizontal, Pencil, RotateCcw, Send, UserPlus, UserX, Users } from "lucide-react";
+import { toast } from "sonner";
+import Avatar from "@/Components/costume-cn/Avatar";
+import Chip from "@/Components/shared/Chip";
+import ConfirmDialog from "@/Components/shared/ConfirmDialog";
+import EmptyState from "@/Components/shared/EmptyState";
+import PageHeader from "@/Components/shared/PageHeader";
+import SearchInput from "@/Components/shared/SearchInput";
 import { Badge } from "@/Components/ui/badge";
 import { Button } from "@/Components/ui/button";
-import { Input } from "@/Components/ui/input";
-import {
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
-} from "@/Components/ui/table";
 import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
+    DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@/Components/ui/dropdown-menu";
-import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
-    DialogClose,
-} from "@/Components/ui/dialog";
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from "@/Components/ui/select";
-import {
-    Tooltip,
-    TooltipContent,
-    TooltipProvider,
-    TooltipTrigger,
-} from "@/Components/ui/tooltip";
-import {
-    MoreHorizontal,
-    UserPen,
-    Trash2,
-    RotateCcw,
-    Plus,
-    Users,
-    UserCheck,
-    UserX,
-    UserCog,
-    Search,
-    X,
-    Clock,
-    Filter,
-    Copy,
-    Send,
-} from "lucide-react";
-import { useState, useMemo, useEffect, useRef } from "react";
-import { toast } from "sonner";
-import Avatar from "@/Components/costume-cn/Avatar";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/Components/ui/select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/Components/ui/table";
+import DashboardLayout from "@/Layouts/DashboardLayout";
+import { roleLabel } from "@/lib/domain";
+import { timeAgo } from "@/lib/notifications";
+import { PageProps } from "@/types";
+import InviteLinkDialog, { type Invite } from "./Components/InviteLinkDialog";
+import { TPersonnelFormDB } from "./Types/Personnel";
 
-interface DashboardProps extends PageProps {
+type IndexProps = PageProps<{
     personnels: TPersonnelFormDB[];
     clubs: { id: number; name: string }[];
     flash?: {
@@ -75,64 +34,29 @@ interface DashboardProps extends PageProps {
         error?: string;
         warning?: string;
         invite_url?: string;
-        invite_channel?: "email" | "link" | "both";
         invite_user?: string;
     };
-}
+}>;
 
-const roleLabels: Record<string, string> = {
-    admin: "مدير",
-    teacher: "أستاذ",
-    supervisor: "مشرف",
-    staff: "مساعد",
-    moderator: "مشرف",
-};
+type StatusFilter = "all" | "active" | "deactivated";
 
-function formatRelativeTime(dateString: string | null): string {
-    if (!dateString) return "لا يوجد نشاط";
+const STATUS_FILTERS: { value: StatusFilter; label: string }[] = [
+    { value: "all", label: "الكل" },
+    { value: "active", label: "نشط" },
+    { value: "deactivated", label: "معطّل" },
+];
 
-    const date = new Date(dateString);
-    const now = new Date();
-    const diffMs = now.getTime() - date.getTime();
-    const diffMins = Math.floor(diffMs / (1000 * 60));
-    const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
-    const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+export default function Index({ auth, personnels, clubs }: IndexProps) {
+    const { flash } = usePage<IndexProps>().props;
+    const [invite, setInvite] = useState<Invite | null>(null);
+    const [status, setStatus] = useState<StatusFilter>("all");
+    const [search, setSearch] = useState("");
+    const [role, setRole] = useState("all");
+    const [club, setClub] = useState("all");
 
-    if (diffMins < 1) return "الآن";
-    if (diffMins < 60) return `منذ ${diffMins} دقيقة`;
-    if (diffHours < 24) return `منذ ${diffHours} ساعة`;
-    if (diffDays < 7) return `منذ ${diffDays} يوم`;
-
-    return new Intl.DateTimeFormat("ar-DZ", {
-        year: "numeric",
-        month: "short",
-        day: "numeric",
-    }).format(date);
-}
-
-export default function Dashboard({
-    auth,
-    personnels,
-    clubs,
-}: DashboardProps) {
-    const { props } = usePage<DashboardProps>();
-    const flash = props.flash;
-
-    const [inviteModal, setInviteModal] = useState<{
-        url: string;
-        userLabel?: string;
-        warning?: string;
-    } | null>(null);
-    const inviteUrlInputRef = useRef<HTMLInputElement>(null);
-
-    // Show toast notifications for flash messages
     useEffect(() => {
         if (flash?.invite_url) {
-            setInviteModal({
-                url: flash.invite_url,
-                userLabel: flash.invite_user,
-                warning: flash.warning,
-            });
+            setInvite({ url: flash.invite_url, userLabel: flash.invite_user, warning: flash.warning });
             return;
         }
         if (flash?.success) {
@@ -143,550 +67,304 @@ export default function Dashboard({
         }
     }, [flash]);
 
-    useEffect(() => {
-        if (!inviteModal) return;
-        const timer = window.setTimeout(() => {
-            inviteUrlInputRef.current?.focus();
-            inviteUrlInputRef.current?.select();
-        }, 100);
-        return () => window.clearTimeout(timer);
-    }, [inviteModal]);
+    const visible = useMemo(() => {
+        const query = search.trim().toLowerCase();
+        return personnels.filter(
+            (person) =>
+                (status === "all" || (status === "deactivated") === Boolean(person.deleted_at)) &&
+                [`${person.name} ${person.last_name}`, person.email, person.phone ?? ""].some((value) =>
+                    value.toLowerCase().includes(query)
+                ) &&
+                (role === "all" || person.role === role) &&
+                (club === "all" || person.clubs.some((item) => item.id === Number(club)))
+        );
+    }, [personnels, status, search, role, club]);
 
-    const [statusFilter, setStatusFilter] = useState<"all" | "active" | "deactivated">("all");
-    const [searchQuery, setSearchQuery] = useState("");
-    const [roleFilter, setRoleFilter] = useState<string>("all");
-    const [clubFilter, setClubFilter] = useState<string>("all");
-
-    const filteredPersonnels = useMemo(() => {
-        return personnels.filter((p) => {
-            // Status filter
-            if (statusFilter === "active" && p.deleted_at) return false;
-            if (statusFilter === "deactivated" && !p.deleted_at) return false;
-
-            // Search filter
-            if (searchQuery) {
-                const query = searchQuery.toLowerCase();
-                const fullName = `${p.name} ${p.last_name}`.toLowerCase();
-                const matchesName = fullName.includes(query);
-                const matchesEmail = p.email.toLowerCase().includes(query);
-                const matchesPhone = p.phone?.toLowerCase().includes(query);
-                if (!matchesName && !matchesEmail && !matchesPhone) return false;
-            }
-
-            // Role filter
-            if (roleFilter !== "all" && p.role !== roleFilter) return false;
-
-            // Club filter
-            if (clubFilter !== "all") {
-                const hasClub = p.clubs.some((c) => c.id === parseInt(clubFilter));
-                if (!hasClub) return false;
-            }
-
-            return true;
-        });
-    }, [personnels, statusFilter, searchQuery, roleFilter, clubFilter]);
-
-    const uniqueRoles = [...new Set(personnels.map((p) => p.role))];
+    const roles = [...new Set(personnels.map((person) => person.role))];
 
     const clearFilters = () => {
-        setSearchQuery("");
-        setRoleFilter("all");
-        setClubFilter("all");
-        setStatusFilter("all");
+        setSearch("");
+        setRole("all");
+        setClub("all");
+        setStatus("all");
     };
-
-    const hasActiveFilters = searchQuery || roleFilter !== "all" || clubFilter !== "all" || statusFilter !== "all";
 
     return (
         <DashboardLayout user={auth.user}>
             <Head title="الموارد البشرية" />
-            <div className="flex flex-col gap-6">
-                {/* Header */}
-                <div className="flex items-center justify-between">
-                    <h1 className="text-2xl font-bold text-gray-900">
-                        الموارد البشرية
-                    </h1>
-                    <Link href="/personnels/create">
-                        <Button className="gap-2">
-                            <Plus className="h-4 w-4" />
+            <PageHeader
+                title="الموارد البشرية"
+                description={`${personnels.length} موظفًا`}
+                actions={
+                    <Button asChild>
+                        <Link href={route("personnels.create")}>
+                            <UserPlus className="h-4 w-4" />
                             سجل جديد
-                        </Button>
-                    </Link>
-                </div>
+                        </Link>
+                    </Button>
+                }
+            />
 
-                {/* Table */}
-                <Card>
-                    <CardHeader className="pb-4">
-                        <div className="flex flex-col gap-2">
-                            <div className="flex flex-col sm:flex-row gap-3">
-                                <div className="relative flex-1">
-                                    <Search className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                                    <Input
-                                        placeholder="البحث بالاسم، البريد، أو الهاتف..."
-                                        value={searchQuery}
-                                        onChange={(e) => setSearchQuery(e.target.value)}
-                                        className="pr-9"
-                                        dir="rtl"
-                                    />
-                                </div>
-                                <Select
-                                    value={roleFilter}
-                                    onValueChange={setRoleFilter}
-                                    dir="rtl"
-                                >
-                                    <SelectTrigger className="w-full sm:w-[180px]">
-                                        <Filter className="h-4 w-4 ml-2" />
-                                        <SelectValue placeholder="الدور" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="all">جميع الأدوار</SelectItem>
-                                        {uniqueRoles.map((role) => (
-                                            <SelectItem key={role} value={role}>
-                                                {roleLabels[role] || role}
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
-                                <Select
-                                    value={clubFilter}
-                                    onValueChange={setClubFilter}
-                                    dir="rtl"
-                                >
-                                    <SelectTrigger className="w-full sm:w-[180px]">
-                                        <Filter className="h-4 w-4 ml-2" />
-                                        <SelectValue placeholder="النادي" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="all">جميع النوادي</SelectItem>
-                                        {clubs.map((club) => (
-                                            <SelectItem key={club.id} value={String(club.id)}>
-                                                {club.name}
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
-                                {hasActiveFilters && (
-                                    <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        onClick={clearFilters}
-                                        className="gap-1 text-muted-foreground"
-                                    >
-                                        <X className="h-4 w-4" />
-                                        مسح الفلاتر
-                                    </Button>
-                                )}
-                            </div>
-                            <span className="text-xs text-muted-foreground">
-                                {filteredPersonnels.length} من {personnels.length} موظف
-                            </span>
-                        </div>
-                    </CardHeader>
-                    <CardContent>
-                        <div className="rounded-md border">
-                            <Table>
-                                <TableHeader>
-                                    <TableRow>
-                                        <TableHead className="text-right">
-                                            الاسم الكامل
-                                        </TableHead>
-                                        <TableHead className="text-right">
-                                            البريد الإلكتروني
-                                        </TableHead>
-                                        <TableHead className="text-right">
-                                            الهاتف
-                                        </TableHead>
-                                        <TableHead className="text-right">
-                                            الدور
-                                        </TableHead>
-                                        <TableHead className="text-right">
-                                            النوادي
-                                        </TableHead>
-                                        <TableHead className="text-right">
-                                            آخر نشاط
-                                        </TableHead>
-                                        <TableHead className="text-right">
-                                            الحالة
-                                        </TableHead>
-                                        <TableHead className="text-right w-[70px]">
-                                            الإجراءات
-                                        </TableHead>
-                                    </TableRow>
-                                </TableHeader>
-                                <TableBody>
-                                    {filteredPersonnels.length === 0 ? (
-                                        <TableRow>
-                                            <TableCell
-                                                colSpan={8}
-                                                className="h-24 text-center"
-                                            >
-                                                لا توجد نتائج
-                                            </TableCell>
-                                        </TableRow>
-                                    ) : (
-                                        filteredPersonnels.map((personnel) => (
-                                            <TableRow
-                                                key={personnel.id}
-                                                className={
-                                                    personnel.deleted_at
-                                                        ? "bg-gray-50 opacity-75"
-                                                        : ""
-                                                }
-                                            >
-                                                <TableCell className="font-medium">
-                                                    <div className="flex items-center gap-2">
-                                                        <Avatar
-                                                            user={personnel}
-                                                            size="sm"
-                                                        />
-                                                        <span>
-                                                            {personnel.name} {personnel.last_name}
-                                                        </span>
-                                                    </div>
-                                                </TableCell>
-                                                <TableCell>
-                                                    {personnel.email}
-                                                </TableCell>
-                                                <TableCell dir="ltr" className="text-right">
-                                                    {personnel.phone || "-"}
-                                                </TableCell>
-                                                <TableCell>
-                                                    <Badge variant="outline">
-                                                        {roleLabels[
-                                                            personnel.role
-                                                        ] || personnel.role}
-                                                    </Badge>
-                                                </TableCell>
-                                                <TableCell>
-                                                    <div className="flex gap-1 flex-wrap items-center">
-                                                        {personnel.clubs.slice(0, 3).map(
-                                                            (club) => {
-                                                                const restrictedCategories = (
-                                                                    personnel.category_restrictions ?? []
-                                                                ).filter((category) => category.pivot.club_id === club.id);
-
-                                                                return (
-                                                                    <Badge
-                                                                        key={club.id}
-                                                                        variant="secondary"
-                                                                        className="text-xs"
-                                                                        title={
-                                                                            restrictedCategories.length > 0
-                                                                                ? restrictedCategories
-                                                                                      .map((category) => category.display_name ?? category.name)
-                                                                                      .join("، ")
-                                                                                : "جميع الأقسام"
-                                                                        }
-                                                                    >
-                                                                        {club.name}
-                                                                        {restrictedCategories.length > 0 &&
-                                                                            ` · ${restrictedCategories.length} أقسام`}
-                                                                    </Badge>
-                                                                );
-                                                            }
-                                                        )}
-                                                        {personnel.clubs.length > 3 && (
-                                                            <TooltipProvider>
-                                                                <Tooltip>
-                                                                    <TooltipTrigger asChild>
-                                                                        <span>
-                                                                            <Badge
-                                                                                variant="outline"
-                                                                                className="text-xs cursor-pointer"
-                                                                            >
-                                                                                +{personnel.clubs.length - 3}
-                                                                            </Badge>
-                                                                        </span>
-                                                                    </TooltipTrigger>
-                                                                    <TooltipContent dir="rtl">
-                                                                        <div className="flex flex-col gap-1">
-                                                                            {personnel.clubs.slice(3).map((club) => (
-                                                                                <span key={club.id}>{club.name}</span>
-                                                                            ))}
-                                                                        </div>
-                                                                    </TooltipContent>
-                                                                </Tooltip>
-                                                            </TooltipProvider>
-                                                        )}
-                                                    </div>
-                                                </TableCell>
-                                                <TableCell>
-                                                    <div className="flex items-center gap-1 text-muted-foreground text-sm">
-                                                        <Clock className="h-3 w-3" />
-                                                        {formatRelativeTime(personnel.last_activity_at)}
-                                                    </div>
-                                                </TableCell>
-                                                <TableCell>
-                                                    {personnel.deleted_at ? (
-                                                        <Badge
-                                                            variant="destructive"
-                                                            className="gap-1"
-                                                        >
-                                                            <UserX className="h-3 w-3" />
-                                                            معطل
-                                                        </Badge>
-                                                    ) : personnel.status === "pending" ? (
-                                                        <Badge
-                                                            variant="default"
-                                                            className="gap-1 bg-amber-500 hover:bg-amber-600"
-                                                        >
-                                                            <UserCog className="h-3 w-3" />
-                                                            معلّق
-                                                        </Badge>
-                                                    ) : (
-                                                        <Badge
-                                                            variant="default"
-                                                            className="gap-1 bg-emerald-500 hover:bg-emerald-600"
-                                                        >
-                                                            <UserCheck className="h-3 w-3" />
-                                                            نشط
-                                                        </Badge>
-                                                    )}
-                                                </TableCell>
-                                                <TableCell>
-                                                    <PersonnelActions
-                                                        personnel={personnel}
-                                                        currentUserId={auth.user.id}
-                                                    />
-                                                </TableCell>
-                                            </TableRow>
-                                        ))
-                                    )}
-                                </TableBody>
-                            </Table>
-                        </div>
-                    </CardContent>
-                </Card>
+            <div className="flex flex-wrap items-center gap-2">
+                <SearchInput value={search} onValueChange={setSearch} placeholder="ابحث بالاسم أو البريد أو الهاتف" />
+                <Select value={role} onValueChange={setRole}>
+                    <SelectTrigger className="w-40" aria-label="الدور">
+                        <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem value="all">جميع الأدوار</SelectItem>
+                        {roles.map((item) => (
+                            <SelectItem key={item} value={item}>
+                                {roleLabel(item)}
+                            </SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
+                <Select value={club} onValueChange={setClub}>
+                    <SelectTrigger className="w-44" aria-label="النادي">
+                        <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem value="all">جميع النوادي</SelectItem>
+                        {clubs.map((item) => (
+                            <SelectItem key={item.id} value={String(item.id)}>
+                                {item.name}
+                            </SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
+                {STATUS_FILTERS.map((filter) => (
+                    <Chip
+                        key={filter.value}
+                        className="h-11"
+                        active={status === filter.value}
+                        onClick={() => setStatus(filter.value)}
+                    >
+                        {filter.label}
+                    </Chip>
+                ))}
             </div>
 
-            <Dialog
-                open={inviteModal !== null}
-                onOpenChange={(open) => !open && setInviteModal(null)}
-            >
-                <DialogContent dir="rtl" className="max-w-lg">
-                    <DialogHeader>
-                        <DialogTitle className="flex items-center gap-2">
-                            <Send className="h-5 w-5 text-amber-500" />
-                            رابط تفعيل الحساب
-                        </DialogTitle>
-                        <DialogDescription>
-                            {inviteModal?.userLabel ? (
-                                <>
-                                    شارك هذا الرابط مع{" "}
-                                    <span className="font-semibold text-gray-900">
-                                        {inviteModal.userLabel}
-                                    </span>
-                                    {" "}لإكمال تفعيل الحساب. صلاحية الرابط 7 أيام.
-                                </>
-                            ) : (
-                                "شارك هذا الرابط مع الموظف لإكمال تفعيل الحساب. صلاحية الرابط 7 أيام."
-                            )}
-                        </DialogDescription>
-                    </DialogHeader>
+            <div className="overflow-hidden rounded-xl border">
+                {visible.length === 0 ? (
+                    <EmptyState
+                        icon={Users}
+                        title="لا يوجد موظفون بهذه المرشّحات"
+                        description="غيّر البحث أو امسح المرشّحات لعرض الجميع."
+                        action={
+                            <Button variant="outline" onClick={clearFilters}>
+                                مسح المرشّحات
+                            </Button>
+                        }
+                    />
+                ) : (
+                    <Table>
+                        <TableHeader>
+                            <TableRow>
+                                <TableHead>الاسم</TableHead>
+                                <TableHead>الهاتف</TableHead>
+                                <TableHead>الدور</TableHead>
+                                <TableHead>النوادي</TableHead>
+                                <TableHead>آخر نشاط</TableHead>
+                                <TableHead>الحالة</TableHead>
+                                <TableHead className="w-16">
+                                    <span className="sr-only">الإجراءات</span>
+                                </TableHead>
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                            {visible.map((person) => (
+                                <TableRow key={person.id}>
+                                    <TableCell>
+                                        <div className="flex items-center gap-3">
+                                            <Avatar user={person} size="md" />
+                                            <div>
+                                                <div className="whitespace-nowrap font-semibold">
+                                                    {person.name} {person.last_name}
+                                                </div>
+                                                <bdi dir="ltr" className="text-body-xs text-fg-muted">
+                                                    {person.email}
+                                                </bdi>
+                                            </div>
+                                        </div>
+                                    </TableCell>
+                                    <TableCell>
+                                        <bdi dir="ltr">{person.phone || "-"}</bdi>
+                                    </TableCell>
+                                    <TableCell>
+                                        <Badge variant="secondary">{roleLabel(person.role)}</Badge>
+                                    </TableCell>
+                                    <TableCell>
+                                        <ClubList person={person} />
+                                    </TableCell>
+                                    <TableCell className="whitespace-nowrap text-fg-secondary">
+                                        {timeAgo(person.last_activity_at) || "لا يوجد نشاط"}
+                                    </TableCell>
+                                    <TableCell>
+                                        <AccountStatus person={person} />
+                                    </TableCell>
+                                    <TableCell>
+                                        <PersonnelActions person={person} isSelf={person.id === auth.user.id} />
+                                    </TableCell>
+                                </TableRow>
+                            ))}
+                        </TableBody>
+                    </Table>
+                )}
+            </div>
+            <p className="text-center text-body-xs text-fg-muted">
+                عرض {visible.length} من {personnels.length}
+            </p>
 
-                    {inviteModal?.warning && (
-                        <p className="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-md p-3">
-                            {inviteModal.warning}
-                        </p>
-                    )}
-
-                    <div className="flex items-center gap-2">
-                        <Input
-                            ref={inviteUrlInputRef}
-                            readOnly
-                            value={inviteModal?.url ?? ""}
-                            dir="ltr"
-                            className="font-mono text-xs"
-                            onFocus={(e) => e.currentTarget.select()}
-                        />
-                        <Button
-                            type="button"
-                            variant="outline"
-                            className="shrink-0 gap-2"
-                            onClick={async () => {
-                                if (!inviteModal?.url) return;
-                                const url = inviteModal.url;
-                                try {
-                                    if (navigator.clipboard?.writeText) {
-                                        await navigator.clipboard.writeText(url);
-                                    } else if (inviteUrlInputRef.current) {
-                                        inviteUrlInputRef.current.focus();
-                                        inviteUrlInputRef.current.select();
-                                        document.execCommand("copy");
-                                    }
-                                    toast.success("تم نسخ الرابط");
-                                } catch {
-                                    toast.error("تعذّر النسخ التلقائي — حدّد الرابط وانسخه يدوياً");
-                                    inviteUrlInputRef.current?.focus();
-                                    inviteUrlInputRef.current?.select();
-                                }
-                            }}
-                        >
-                            <Copy className="h-4 w-4" />
-                            نسخ
-                        </Button>
-                    </div>
-
-                    <DialogFooter>
-                        <DialogClose asChild>
-                            <Button variant="secondary">إغلاق</Button>
-                        </DialogClose>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
+            <InviteLinkDialog invite={invite} onClose={() => setInvite(null)} />
         </DashboardLayout>
     );
 }
 
-function PersonnelActions({ personnel, currentUserId }: { personnel: TPersonnelFormDB; currentUserId: number }) {
-    const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-    const [restoreDialogOpen, setRestoreDialogOpen] = useState(false);
+/** Up to two clubs in full; the rest, and the allowed categories, are in the title. */
+function ClubList({ person }: { person: TPersonnelFormDB }) {
+    if (person.clubs.length === 0) {
+        return <span className="text-fg-muted">-</span>;
+    }
 
-    const isSelf = personnel.id === currentUserId;
+    const described = person.clubs.map((club) => {
+        const categories = (person.category_restrictions ?? []).filter(
+            (category) => category.pivot.club_id === club.id
+        );
+        return {
+            id: club.id,
+            text: categories.length > 0 ? `${club.name} · ${categories.length} أقسام` : club.name,
+            title: `${club.name}: ${
+                categories.map((category) => category.display_name ?? category.name).join("، ") || "جميع الأقسام"
+            }`,
+        };
+    });
+    const hidden = described.slice(2);
+
+    return (
+        <div className="flex flex-wrap gap-1">
+            {described.slice(0, 2).map((club) => (
+                <Badge key={club.id} variant="secondary" title={club.title}>
+                    {club.text}
+                </Badge>
+            ))}
+            {hidden.length > 0 && (
+                <Badge variant="outline" title={hidden.map((club) => club.title).join("\n")}>
+                    <bdi dir="ltr">+{hidden.length}</bdi>
+                </Badge>
+            )}
+        </div>
+    );
+}
+
+function AccountStatus({ person }: { person: TPersonnelFormDB }) {
+    if (person.deleted_at) {
+        return (
+            <Badge dot variant="secondary">
+                معطّل
+            </Badge>
+        );
+    }
+    return person.status === "pending" ? (
+        <Badge dot variant="warning">
+            بانتظار التفعيل
+        </Badge>
+    ) : (
+        <Badge dot variant="success">
+            نشط
+        </Badge>
+    );
+}
+
+function PersonnelActions({ person, isSelf }: { person: TPersonnelFormDB; isSelf: boolean }) {
+    const [confirming, setConfirming] = useState<"deactivate" | "restore" | null>(null);
+    const [processing, setProcessing] = useState(false);
+    const name = `${person.name} ${person.last_name}`;
+
+    const options = {
+        preserveState: false,
+        onStart: () => setProcessing(true),
+        onFinish: () => setProcessing(false),
+    };
 
     return (
         <>
-            <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-                <Dialog open={restoreDialogOpen} onOpenChange={setRestoreDialogOpen}>
-                    <DropdownMenu dir="rtl">
-                        <DropdownMenuTrigger asChild>
-                            <Button
-                                variant="ghost"
-                                className="h-8 w-8 p-0"
-                            >
-                                <span className="sr-only">فتح القائمة</span>
-                                <MoreHorizontal className="h-4 w-4" />
-                            </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                            <DropdownMenuItem asChild>
-                                <Link
-                                    href={`/personnels/${personnel.id}/edit`}
-                                    className="flex items-center gap-2 cursor-pointer"
-                                >
-                                    <UserPen className="h-4 w-4" />
-                                    تعديل
-                                </Link>
-                            </DropdownMenuItem>
-
-                            {personnel.status === "pending" && !personnel.deleted_at && (
-                                <>
-                                    <DropdownMenuItem asChild>
-                                        <Link
-                                            href={`/personnels/${personnel.id}/copy-invite-link`}
-                                            method="post"
-                                            as="button"
-                                            className="w-full flex items-center gap-2 cursor-pointer"
-                                        >
-                                            <Copy className="h-4 w-4" />
-                                            نسخ رابط الدعوة
-                                        </Link>
-                                    </DropdownMenuItem>
-                                    <DropdownMenuItem asChild>
-                                        <Link
-                                            href={`/personnels/${personnel.id}/resend-invite`}
-                                            method="post"
-                                            as="button"
-                                            className="w-full flex items-center gap-2 cursor-pointer text-amber-600 focus:text-amber-600"
-                                        >
-                                            <Send className="h-4 w-4" />
-                                            إعادة إرسال الدعوة
-                                        </Link>
-                                    </DropdownMenuItem>
-                                </>
-                            )}
-
-                            {personnel.deleted_at ? (
-                                <DropdownMenuItem
-                                    onClick={() => setRestoreDialogOpen(true)}
-                                    className="flex items-center gap-2 cursor-pointer text-emerald-600 focus:text-emerald-600"
-                                >
-                                    <RotateCcw className="h-4 w-4" />
-                                    تفعيل الحساب
-                                </DropdownMenuItem>
-                            ) : (
-                                <DropdownMenuItem
-                                    onClick={() => {
-                                        if (isSelf) {
-                                            toast.error("لا يمكنك تعطيل حسابك الخاص");
-                                            return;
-                                        }
-                                        setDeleteDialogOpen(true);
-                                    }}
-                                    className={`flex items-center gap-2 cursor-pointer ${
-                                        isSelf
-                                            ? "text-muted-foreground opacity-50"
-                                            : "text-red-600 focus:text-red-600"
-                                    }`}
-                                >
-                                    <Trash2 className="h-4 w-4" />
-                                    تعطيل الحساب
-                                    {isSelf && <span className="text-xs">(حسابك)</span>}
-                                </DropdownMenuItem>
-                            )}
-                        </DropdownMenuContent>
-                    </DropdownMenu>
-
-                    {/* Restore Dialog */}
-                    <DialogContent dir="rtl">
-                        <DialogHeader>
-                            <DialogTitle>تفعيل الحساب</DialogTitle>
-                            <DialogDescription>
-                                هل أنت متأكد من تفعيل حساب{" "}
-                                <span className="font-semibold">
-                                    {personnel.name} {personnel.last_name}
-                                </span>
-                                ؟ سيتمكن الموظف من الوصول إلى النظام مرة أخرى.
-                            </DialogDescription>
-                        </DialogHeader>
-                        <DialogFooter className="gap-2 sm:gap-0">
-                            <DialogClose asChild>
-                                <Button variant="outline">إلغاء</Button>
-                            </DialogClose>
-                            <Link
-                                href={`/personnels/${personnel.id}/restore`}
-                                method="post"
-                                as="button"
-                                preserveState={false}
-                                className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 bg-emerald-500 text-white hover:bg-emerald-600 h-9 px-4 py-2"
-                            >
-                                <RotateCcw className="h-4 w-4" />
-                                تفعيل
-                            </Link>
-                        </DialogFooter>
-                    </DialogContent>
-                </Dialog>
-
-                {/* Delete Dialog */}
-                <DialogContent dir="rtl">
-                    <DialogHeader>
-                        <DialogTitle>تعطيل الحساب</DialogTitle>
-                        <DialogDescription>
-                            هل أنت متأكد من تعطيل حساب{" "}
-                            <span className="font-semibold">
-                                {personnel.name} {personnel.last_name}
-                            </span>
-                            ؟ لن يتمكن الموظف من الوصول إلى النظام، لكن يمكنك
-                            إعادة تفعيله لاحقاً.
-                        </DialogDescription>
-                    </DialogHeader>
-                    <DialogFooter className="gap-2 sm:gap-0">
-                        <DialogClose asChild>
-                            <Button variant="outline">إلغاء</Button>
-                        </DialogClose>
-                        <Link
-                            href={`/personnels/${personnel.id}`}
-                            method="delete"
-                            as="button"
-                            preserveState={false}
-                            className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 bg-destructive text-destructive-foreground hover:bg-destructive/90 h-9 px-4 py-2"
-                        >
-                            <Trash2 className="h-4 w-4" />
-                            تعطيل
+            <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                    <Button variant="ghost" size="icon" className="size-9" aria-label={`إجراءات ${name}`}>
+                        <MoreHorizontal className="h-4 w-4" />
+                    </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                    <DropdownMenuItem asChild>
+                        <Link href={route("personnels.edit", person.id)}>
+                            <Pencil className="h-4 w-4 text-fg-muted" />
+                            تعديل
                         </Link>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
+                    </DropdownMenuItem>
+                    {person.status === "pending" && !person.deleted_at && (
+                        <>
+                            <DropdownMenuItem
+                                onSelect={() => router.post(route("personnels.copy-invite-link", person.id))}
+                            >
+                                <Copy className="h-4 w-4 text-fg-muted" />
+                                نسخ رابط الدعوة
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                                onSelect={() => router.post(route("personnels.resend-invite", person.id))}
+                            >
+                                <Send className="h-4 w-4 text-fg-muted" />
+                                إعادة إرسال الدعوة
+                            </DropdownMenuItem>
+                        </>
+                    )}
+                    <DropdownMenuSeparator />
+                    {person.deleted_at ? (
+                        <DropdownMenuItem onSelect={() => setConfirming("restore")}>
+                            <RotateCcw className="h-4 w-4 text-fg-muted" />
+                            تفعيل الحساب
+                        </DropdownMenuItem>
+                    ) : (
+                        <DropdownMenuItem
+                            className={
+                                isSelf
+                                    ? "text-disabled-foreground focus:text-disabled-foreground"
+                                    : "text-danger-fg focus:text-danger-fg"
+                            }
+                            onSelect={() => {
+                                if (isSelf) {
+                                    toast.error("لا يمكنك تعطيل حسابك الخاص");
+                                    return;
+                                }
+                                setConfirming("deactivate");
+                            }}
+                        >
+                            <UserX className="h-4 w-4" />
+                            تعطيل الحساب {isSelf && "(حسابك)"}
+                        </DropdownMenuItem>
+                    )}
+                </DropdownMenuContent>
+            </DropdownMenu>
+
+            <ConfirmDialog
+                open={confirming === "restore"}
+                onOpenChange={() => setConfirming(null)}
+                title={`تفعيل حساب ${name}؟`}
+                description="سيتمكن الموظف من الدخول إلى النظام مرة أخرى."
+                confirmLabel="تفعيل"
+                onConfirm={() => router.post(route("personnels.restore", person.id), {}, options)}
+                processing={processing}
+            />
+            <ConfirmDialog
+                open={confirming === "deactivate"}
+                onOpenChange={() => setConfirming(null)}
+                title={`تعطيل حساب ${name}؟`}
+                description="لن يتمكن الموظف من الدخول إلى النظام. يمكنك إعادة تفعيله لاحقًا."
+                confirmLabel="تعطيل"
+                onConfirm={() => router.delete(route("personnels.destroy", person.id), options)}
+                processing={processing}
+                destructive
+            />
         </>
     );
 }

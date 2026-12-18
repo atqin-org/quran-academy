@@ -49,7 +49,7 @@ class ProgramController extends Controller
         return Inertia::render('Dashboard/Program/Create', [
             'subjects' => Subject::all(['id', 'name']),
             'clubs' => Auth::user()->accessibleClubs()->map->only(['id', 'name'])->values(),
-            'categories' => Auth::user()->accessibleCategories()->map->only(['id', 'name', 'gender'])->values(),
+            'categories' => Auth::user()->accessibleCategories()->map->only(['id', 'name', 'gender', 'display_name'])->values(),
             'accessMap' => Auth::user()->accessMapForFrontend(),
             'days' => [
                 ['value' => 'Sat', 'label' => 'السبت'],
@@ -149,6 +149,7 @@ class ProgramController extends Controller
 
         $programData = [
             'id' => $program->id,
+            'name' => $program->name,
             'subject_name' => $program->subject->name,
             'club_name' => $program->club->name,
             'category_name' => $program->category->name,
@@ -229,7 +230,7 @@ class ProgramController extends Controller
             ],
             'subjects' => Subject::all(['id', 'name']),
             'clubs' => Auth::user()->accessibleClubs()->map->only(['id', 'name'])->values(),
-            'categories' => Auth::user()->accessibleCategories()->map->only(['id', 'name', 'gender'])->values(),
+            'categories' => Auth::user()->accessibleCategories()->map->only(['id', 'name', 'gender', 'display_name'])->values(),
             'accessMap' => Auth::user()->accessMapForFrontend(),
         ]);
     }

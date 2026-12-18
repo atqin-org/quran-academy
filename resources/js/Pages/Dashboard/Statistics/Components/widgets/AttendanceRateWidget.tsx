@@ -1,55 +1,32 @@
-import { Statistics } from "@/types";
 import { Progress } from "@/Components/ui/progress";
-import { Users, UserCheck, UserX, UserMinus } from "lucide-react";
+import { ATTENDANCE } from "@/lib/domain";
+import { cn } from "@/lib/utils";
+import { Statistics } from "@/types";
+import Figure from "../Figure";
 
-interface Props {
-    statistics: Statistics;
-}
+const STATUSES = ["present", "absent", "excused"] as const;
 
-export default function AttendanceRateWidget({ statistics }: Props) {
+export default function AttendanceRateWidget({ statistics }: { statistics: Statistics }) {
     const { attendance } = statistics;
 
-    const getProgressColor = (rate: number) => {
-        if (rate >= 80) return "bg-green-500";
-        if (rate >= 60) return "bg-yellow-500";
-        return "bg-red-500";
-    };
-
     return (
-        <div className="flex flex-col justify-center h-full space-y-4">
-            <div className="text-center">
-                <div className="text-4xl font-bold text-primary">
-                    {attendance.rate}%
-                </div>
-                <div className="text-sm text-muted-foreground">نسبة الحضور</div>
-            </div>
-
-            <Progress
-                value={attendance.rate}
-                className="h-3"
-            />
-
-            <div className="grid grid-cols-3 gap-2 text-center text-xs">
-                <div className="flex flex-col items-center gap-1">
-                    <UserCheck className="h-4 w-4 text-green-500" />
-                    <span className="font-semibold">{attendance.present}</span>
-                    <span className="text-muted-foreground">حاضر</span>
-                </div>
-                <div className="flex flex-col items-center gap-1">
-                    <UserX className="h-4 w-4 text-red-500" />
-                    <span className="font-semibold">{attendance.absent}</span>
-                    <span className="text-muted-foreground">غائب</span>
-                </div>
-                <div className="flex flex-col items-center gap-1">
-                    <UserMinus className="h-4 w-4 text-yellow-500" />
-                    <span className="font-semibold">{attendance.excused}</span>
-                    <span className="text-muted-foreground">معذور</span>
-                </div>
-            </div>
-
-            <div className="text-center text-xs text-muted-foreground">
-                إجمالي التسجيلات: {attendance.total}
-            </div>
-        </div>
+        <Figure value={`${attendance.rate}%`}>
+            <Progress value={attendance.rate} aria-label="نسبة الحضور" />
+            <dl className="grid grid-cols-3 gap-2">
+                {STATUSES.map((status) => {
+                    const { icon: Icon, short, text } = ATTENDANCE[status];
+                    return (
+                        <div key={status} className="flex flex-col gap-1 rounded-lg bg-subtle px-3 py-2">
+                            <dt className="flex items-center gap-1.5 text-body-xs text-fg-muted">
+                                <Icon className={cn("h-3.5 w-3.5", text)} aria-hidden />
+                                {short}
+                            </dt>
+                            <dd className="font-display text-num-sm font-bold">{attendance[status]}</dd>
+                        </div>
+                    );
+                })}
+            </dl>
+            <p className="text-body-xs text-fg-muted">إجمالي التسجيلات: {attendance.total}</p>
+        </Figure>
     );
 }

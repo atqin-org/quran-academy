@@ -1,0 +1,22 @@
+# Opens the project in Expo Go and waits for the app itself, closing Expo Go's
+# popups on the way. Ends on the sign-in screen or the sessions screen.
+appId: host.exp.exponent
+---
+- openLink: exp://10.0.2.2:8081
+# The first bundle can take a while; Expo Go's popup may come up over it, or
+# its failed-to-load screen when Metro was still starting.
+- extendedWaitUntil:
+    visible: اختر ناديك|الحصص|Continue|Something went wrong\.|.*isn't responding
+    timeout: 180000
+- runFlow: dismiss-expo-popup.yaml
+- extendedWaitUntil:
+    visible: اختر ناديك|الحصص|Continue|.*isn't responding
+    timeout: 120000
+# The introduction can also arrive a moment after the app's first screen.
+- runFlow: dismiss-expo-popup.yaml
+- extendedWaitUntil:
+    visible: اختر ناديك|الحصص
+    timeout: 60000
+- assertNotVisible: Continue
+- assertNotVisible: Go home
+- assertNotVisible: Tools button

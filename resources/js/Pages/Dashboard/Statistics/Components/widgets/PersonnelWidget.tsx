@@ -1,41 +1,30 @@
+import { Briefcase, GraduationCap, Shield, UserCog, Users, type LucideIcon } from "lucide-react";
+import StatCard from "@/Components/shared/StatCard";
+import { roleLabel } from "@/lib/domain";
 import { Statistics } from "@/types";
-import { Users, UserCog, Shield, Briefcase, GraduationCap } from "lucide-react";
 
-interface Props {
-    statistics: Statistics;
-}
-
-const roleIcons: Record<string, React.ReactNode> = {
-    admin: <Shield className="h-5 w-5 text-red-500" />,
-    moderator: <UserCog className="h-5 w-5 text-orange-500" />,
-    staff: <Briefcase className="h-5 w-5 text-blue-500" />,
-    teacher: <GraduationCap className="h-5 w-5 text-green-500" />,
+const ROLE_ICON: Record<string, LucideIcon> = {
+    admin: Shield,
+    moderator: UserCog,
+    staff: Briefcase,
+    teacher: GraduationCap,
 };
 
-export default function PersonnelWidget({ statistics }: Props) {
+export default function PersonnelWidget({ statistics }: { statistics: Statistics }) {
     const { personnel } = statistics;
 
     return (
-        <div className="flex flex-col h-full">
-            <div className="flex items-center gap-2 text-muted-foreground mb-4">
-                <Users className="h-5 w-5" />
-                <span className="text-sm">إجمالي الموظفين: {personnel.total}</span>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 flex-1">
+        <div className="flex flex-col gap-2">
+            <p className="text-body-sm text-fg-muted">إجمالي الموظفين: {personnel.total}</p>
+            <div className="grid grid-cols-2 gap-2">
                 {personnel.by_role.map((item) => (
-                    <div
+                    <StatCard
                         key={item.role}
-                        className="flex items-center gap-3 p-3 rounded-lg bg-muted/50"
-                    >
-                        {roleIcons[item.role] || <Users className="h-5 w-5" />}
-                        <div className="flex flex-col">
-                            <span className="text-lg font-bold">{item.count}</span>
-                            <span className="text-xs text-muted-foreground">
-                                {item.label}
-                            </span>
-                        </div>
-                    </div>
+                        className="gap-0 px-3 py-2"
+                        icon={ROLE_ICON[item.role] ?? Users}
+                        label={roleLabel(item.role)}
+                        value={item.count}
+                    />
                 ))}
             </div>
         </div>

@@ -1,0 +1,67 @@
+# Profile, a notification toggle, sign-out, and signing back in from the saved account.
+appId: host.exp.exponent
+name: 03-settings
+env:
+  PASSWORD: password
+onFlowStart:
+  - runFlow: common/dismiss-expo-popup.yaml
+---
+- tapOn:
+    id: tab-settings
+- extendedWaitUntil:
+    visible:
+      id: profile-name
+      text: .*أبو بكر الصديق.*
+    timeout: 15000
+- assertVisible: نادي الاختبار
+- tapOn:
+    id: toggle-session_starting_soon
+- tapOn:
+    id: toggle-session_starting_soon
+
+# Signing out asks first.
+- runFlow: common/dismiss-expo-popup.yaml
+- scrollUntilVisible:
+    element:
+      id: sign-out
+    direction: DOWN
+- tapOn:
+    id: sign-out
+- assertVisible: تسجيل الخروج؟
+- tapOn:
+    id: sign-out-confirm
+- extendedWaitUntil:
+    visible: اختر ناديك
+    timeout: 30000
+
+# A link that is not an Athar server is refused.
+- runFlow: common/dismiss-expo-popup.yaml
+- tapOn:
+    id: server-input
+- inputText: 10.0.2.2:9
+- hideKeyboard
+- tapOn:
+    id: server-continue
+- extendedWaitUntil:
+    visible:
+      id: auth-error
+    timeout: 30000
+- assertVisible: اختر ناديك
+
+# The account was remembered, so it is offered again with its email filled in.
+- runFlow: common/dismiss-expo-popup.yaml
+- tapOn:
+    id: saved-account
+- extendedWaitUntil:
+    visible: تسجيل الدخول
+    timeout: 30000
+- assertVisible: teacher@athar.test
+- tapOn:
+    id: password-input
+- inputText: ${PASSWORD}
+- hideKeyboard
+- tapOn:
+    id: login-submit
+- extendedWaitUntil:
+    visible: حصة اليوم.*
+    timeout: 30000

@@ -44,24 +44,6 @@ const sizePixels: Record<AvatarSize, number> = {
     xl: 80,
 };
 
-const hashColors = [
-    "bg-red-600",
-    "bg-orange-600",
-    "bg-amber-600",
-    "bg-green-600",
-    "bg-emerald-600",
-    "bg-teal-600",
-    "bg-cyan-700",
-    "bg-sky-600",
-    "bg-blue-600",
-    "bg-indigo-600",
-    "bg-violet-600",
-    "bg-purple-600",
-    "bg-fuchsia-600",
-    "bg-pink-600",
-    "bg-rose-600",
-];
-
 export const hashvatarTonePresets: Record<HashvatarTones, string[] | undefined> = {
     auto: undefined,
     ocean: ["#0ea5e9", "#06b6d4", "#3b82f6"],
@@ -70,14 +52,6 @@ export const hashvatarTonePresets: Record<HashvatarTones, string[] | undefined> 
     candy: ["#ec4899", "#f472b6", "#a855f7"],
     warm: ["#ef4444", "#f97316", "#eab308"],
     mono: ["#1f2937", "#6b7280"],
-};
-
-const hashString = (input: string): number => {
-    let hash = 0;
-    for (let i = 0; i < input.length; i++) {
-        hash = input.charCodeAt(i) + ((hash << 5) - hash);
-    }
-    return Math.abs(hash);
 };
 
 const initialsOf = (firstName: string, lastName?: string | null): string => {
@@ -107,7 +81,7 @@ const Avatar: React.FC<AvatarProps> = ({ user, size = "sm", className }) => {
         return (
             <div
                 className={cn(
-                    "flex-shrink-0 overflow-hidden rounded-full shadow-sm",
+                    "flex-shrink-0 overflow-hidden rounded-lg",
                     sizeClasses[size],
                     className,
                 )}
@@ -131,7 +105,7 @@ const Avatar: React.FC<AvatarProps> = ({ user, size = "sm", className }) => {
         return (
             <div
                 className={cn(
-                    "flex-shrink-0 overflow-hidden shadow-sm rounded-full ",
+                    "flex-shrink-0 overflow-hidden rounded-lg",
                     sizeClasses[size],
                     className,
                 )}
@@ -159,7 +133,7 @@ const Avatar: React.FC<AvatarProps> = ({ user, size = "sm", className }) => {
                     color: textColorForBg(customBg),
                 }}
                 className={cn(
-                    "flex-shrink-0 flex items-center justify-center rounded-full font-bold shadow-sm",
+                    "flex-shrink-0 flex items-center justify-center rounded-lg font-semibold",
                     sizeClasses[size],
                     className,
                 )}
@@ -169,12 +143,10 @@ const Avatar: React.FC<AvatarProps> = ({ user, size = "sm", className }) => {
         );
     }
 
-    const hashedColor = hashColors[hashString(fullName) % hashColors.length];
     return (
         <div
             className={cn(
-                "flex-shrink-0 flex items-center justify-center rounded-full text-white font-bold shadow-sm",
-                hashedColor,
+                "flex-shrink-0 flex items-center justify-center rounded-lg bg-subtle-strong text-fg-secondary font-semibold",
                 sizeClasses[size],
                 className,
             )}

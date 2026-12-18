@@ -1,51 +1,35 @@
-import { useRef, FormEventHandler } from "react";
-import InputError from "@/Components/InputError";
-import InputLabel from "@/Components/InputLabel";
-import PrimaryButton from "@/Components/PrimaryButton";
-import TextInput from "@/Components/TextInput";
-import PasswordStrength, { isPasswordValid } from "@/Components/PasswordStrength";
+import { FormEventHandler, useRef } from "react";
 import { useForm } from "@inertiajs/react";
-import { Transition } from "@headlessui/react";
+import PasswordStrength, { isPasswordValid } from "@/Components/PasswordStrength";
+import Field from "@/Components/shared/Field";
+import PasswordInput from "@/Components/shared/PasswordInput";
+import SectionCard from "@/Components/shared/SectionCard";
+import { Button } from "@/Components/ui/button";
 
-export default function UpdatePasswordForm({
-    className = "",
-}: {
-    className?: string;
-}) {
+export default function UpdatePasswordForm() {
     const passwordInput = useRef<HTMLInputElement>(null);
     const currentPasswordInput = useRef<HTMLInputElement>(null);
 
-    const {
-        data,
-        setData,
-        errors,
-        put,
-        reset,
-        processing,
-        recentlySuccessful,
-    } = useForm({
+    const { data, setData, errors, put, reset, processing, recentlySuccessful } = useForm({
         current_password: "",
         password: "",
         password_confirmation: "",
     });
 
     const isValid =
-        data.current_password.length > 0 &&
-        isPasswordValid(data.password, data.password_confirmation);
+        data.current_password.length > 0 && isPasswordValid(data.password, data.password_confirmation);
 
-    const updatePassword: FormEventHandler = (e) => {
-        e.preventDefault();
-
+    const submit: FormEventHandler = (event) => {
+        event.preventDefault();
         put(route("password.update"), {
             preserveScroll: true,
             onSuccess: () => reset(),
-            onError: (errors) => {
-                if (errors.password) {
+            onError: (messages) => {
+                if (messages.password) {
                     reset("password", "password_confirmation");
                     passwordInput.current?.focus();
                 }
-
-                if (errors.current_password) {
+                if (messages.current_password) {
                     reset("current_password");
                     currentPasswordInput.current?.focus();
                 }
@@ -54,108 +38,53 @@ export default function UpdatePasswordForm({
     };
 
     return (
-        <section className={className}>
-            <header>
-                <h2 className="text-lg font-medium text-gray-900">
-                    تحديث كلمة المرور
-                </h2>
-
-                <p className="mt-1 text-sm text-gray-600">
-                    تأكد من أن حسابك يستخدم كلمة مرور عشوائية طويلة وعشوائية
-                    للبقاء آمنًا.
-                </p>
-            </header>
-
-            <form onSubmit={updatePassword} className="mt-6 space-y-6">
-                <div>
-                    <InputLabel
-                        htmlFor="current_password"
-                        value="الكلمة السرية الحالية"
-                    />
-
-                    <TextInput
+        <SectionCard
+            title="تغيير كلمة السر"
+            description="استعمل كلمة سر طويلة وعشوائية لا تستعملها في حساب آخر."
+            className="max-w-2xl"
+        >
+            <form onSubmit={submit} className="flex flex-col gap-5">
+                <Field label="كلمة السر الحالية" htmlFor="current_password" error={errors.current_password}>
+                    <PasswordInput
                         id="current_password"
                         ref={currentPasswordInput}
                         value={data.current_password}
-                        onChange={(e) =>
-                            setData("current_password", e.target.value)
-                        }
-                        type="password"
-                        className="mt-1 block w-full"
+                        onChange={(event) => setData("current_password", event.target.value)}
                         autoComplete="current-password"
+                        aria-invalid={!!errors.current_password}
                     />
-
-                    <InputError
-                        message={errors.current_password}
-                        className="mt-2"
-                    />
-                </div>
-
-                <div>
-                    <InputLabel
-                        htmlFor="password"
-                        value="كلمة المرور الجديدة"
-                    />
-
-                    <TextInput
+                </Field>
+                <Field label="كلمة السر الجديدة" htmlFor="password" error={errors.password}>
+                    <PasswordInput
                         id="password"
                         ref={passwordInput}
                         value={data.password}
-                        onChange={(e) => setData("password", e.target.value)}
-                        type="password"
-                        className="mt-1 block w-full"
+                        onChange={(event) => setData("password", event.target.value)}
                         autoComplete="new-password"
+                        aria-invalid={!!errors.password}
                     />
-
-                    <InputError message={errors.password} className="mt-2" />
-                </div>
-
-                <div>
-                    <InputLabel
-                        htmlFor="password_confirmation"
-                        value="تأكيد كلمة المرور"
-                    />
-
-                    <TextInput
+                </Field>
+                <Field
+                    label="تأكيد كلمة السر الجديدة"
+                    htmlFor="password_confirmation"
+                    error={errors.password_confirmation}
+                >
+                    <PasswordInput
                         id="password_confirmation"
                         value={data.password_confirmation}
-                        onChange={(e) =>
-                            setData("password_confirmation", e.target.value)
-                        }
-                        type="password"
-                        className="mt-1 block w-full"
+                        onChange={(event) => setData("password_confirmation", event.target.value)}
                         autoComplete="new-password"
+                        aria-invalid={!!errors.password_confirmation}
                     />
-
-                    <InputError
-                        message={errors.password_confirmation}
-                        className="mt-2"
-                    />
-                </div>
-
-                <PasswordStrength
-                    password={data.password}
-                    confirmation={data.password_confirmation}
-                />
-
-                <div className="flex items-center gap-4">
-                    <PrimaryButton disabled={processing || !isValid}>
-                        تحديث كلمة المرور
-                    </PrimaryButton>
-
-                    <Transition
-                        show={recentlySuccessful}
-                        enter="transition ease-in-out"
-                        enterFrom="opacity-0"
-                        leave="transition ease-in-out"
-                        leaveTo="opacity-0"
-                    >
-                        <p className="text-sm text-gray-600">
-                            تم تحديث كلمة المرور بنجاح.
-                        </p>
-                    </Transition>
+                </Field>
+                <PasswordStrength password={data.password} confirmation={data.password_confirmation} />
+                <div className="flex items-center gap-3">
+                    <Button disabled={processing || !isValid}>تحديث كلمة السر</Button>
+                    <span role="status" className="text-body-sm text-success-fg">
+                        {recentlySuccessful && "تم تحديث كلمة السر بنجاح."}
+                    </span>
                 </div>
             </form>
-        </section>
+        </SectionCard>
     );
 }
