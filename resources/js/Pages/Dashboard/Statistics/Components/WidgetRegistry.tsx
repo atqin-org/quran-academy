@@ -23,7 +23,6 @@ import TopPerformersWidget from "./widgets/TopPerformersWidget";
 export interface WidgetDefinition {
     type: string;
     title: string;
-    icon?: ReactNode;
     component: React.FC<{ statistics: Statistics }>;
     getMenuItems?: (statistics: Statistics) => ReactNode;
 }
@@ -71,7 +70,7 @@ export const widgetRegistry: Record<string, WidgetDefinition> = {
     },
     personnel_by_role: {
         type: "personnel_by_role",
-        title: "الموظفين",
+        title: "الموظفون",
         component: PersonnelWidget,
     },
     progress_overview: {
@@ -86,7 +85,7 @@ export const widgetRegistry: Record<string, WidgetDefinition> = {
     },
     most_absent: {
         type: "most_absent",
-        title: "الأكثر غياباً",
+        title: "الأكثر غيابًا",
         component: MostAbsentWidget,
     },
     students_by_category: {
@@ -105,13 +104,13 @@ export const widgetRegistry: Record<string, WidgetDefinition> = {
         component: CategoryBreakdownWidget,
         getMenuItems: (statistics: Statistics) => (
             <DropdownMenuItem
-                onClick={() =>
+                onSelect={() =>
                     exportCategoryBreakdownToCSV(
                         statistics.students.category_breakdown
                     )
                 }
             >
-                <Download className="ml-2 h-4 w-4" />
+                <Download className="h-4 w-4 text-fg-muted" />
                 تصدير
             </DropdownMenuItem>
         ),

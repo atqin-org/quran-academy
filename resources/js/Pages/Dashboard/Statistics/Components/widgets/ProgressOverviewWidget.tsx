@@ -1,59 +1,36 @@
 import { Statistics } from "@/types";
-import {
-    ChartConfig,
-    ChartContainer,
-    ChartTooltip,
-    ChartTooltipContent,
-} from "@/Components/ui/chart";
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid } from "recharts";
-import { BookOpen, TrendingUp } from "lucide-react";
 
-interface Props {
-    statistics: Statistics;
-}
-
-const chartConfig: ChartConfig = {
-    count: {
-        label: "عدد الطلاب",
-        color: "#10b981",
-    },
-};
-
-export default function ProgressOverviewWidget({ statistics }: Props) {
+export default function ProgressOverviewWidget({ statistics }: { statistics: Statistics }) {
     const { progress } = statistics;
+    const max = Math.max(...progress.distribution.map((item) => item.count), 1);
 
     return (
-        <div className="flex flex-col h-full">
-            <div className="flex items-center justify-between mb-2">
-                <div className="flex items-center gap-1 text-green-600">
-                    <TrendingUp className="h-4 w-4" />
-                    <span className="text-lg font-bold">
+        <div className="flex h-full flex-col gap-3">
+            <div className="flex items-baseline justify-between gap-3 text-body-sm">
+                <span className="text-fg-secondary">
+                    متوسط التقدم{" "}
+                    <span className="font-display text-num-sm font-bold text-foreground">
                         {progress.average_percentage}%
                     </span>
-                </div>
-                <span className="text-xs text-muted-foreground">
-                    {progress.total_students} طالب
                 </span>
+                <span className="text-fg-muted">{progress.total_students} طالب</span>
             </div>
-
-            <div className="flex-1 min-h-0">
-                <ChartContainer config={chartConfig} className="h-full w-full aspect-auto">
-                    <BarChart data={progress.distribution} margin={{ top: 5, right: 5, left: 0, bottom: 5 }}>
-                        <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                        <XAxis
-                            dataKey="range"
-                            tick={{ fontSize: 10 }}
-                        />
-                        <YAxis tick={{ fontSize: 10 }} width={25} />
-                        <ChartTooltip content={<ChartTooltipContent />} />
-                        <Bar
-                            dataKey="count"
-                            fill="var(--color-count)"
-                            radius={[4, 4, 0, 0]}
-                        />
-                    </BarChart>
-                </ChartContainer>
-            </div>
+            <ul className="flex min-h-0 flex-1 gap-3">
+                {progress.distribution.map((item) => (
+                    <li key={item.range} className="flex min-w-0 flex-1 flex-col items-center gap-1 text-center">
+                        <div className="flex w-full flex-1 items-end">
+                            <div
+                                className="min-h-[3px] w-full rounded-t-md bg-progress-hifdh"
+                                style={{ height: `${(item.count / max) * 100}%` }}
+                            />
+                        </div>
+                        <span className="font-display text-body-md font-bold">{item.count}</span>
+                        <bdi dir="ltr" className="whitespace-nowrap text-body-xs text-fg-muted">
+                            {item.range}
+                        </bdi>
+                    </li>
+                ))}
+            </ul>
         </div>
     );
 }

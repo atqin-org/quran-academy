@@ -1,78 +1,49 @@
 import { FormEventHandler } from "react";
-import GuestLayout from "@/Layouts/GuestLayout";
-import InputError from "@/Components/InputError";
-import InputLabel from "@/Components/InputLabel";
-import TextInput from "@/Components/TextInput";
 import { Head, Link, useForm } from "@inertiajs/react";
+import Banner from "@/Components/shared/Banner";
+import Field from "@/Components/shared/Field";
 import { Button } from "@/Components/ui/button";
+import { Input } from "@/Components/ui/input";
+import GuestLayout from "@/Layouts/GuestLayout";
 
 export default function ForgotPassword({ status }: { status?: string }) {
-    const { data, setData, post, processing, errors } = useForm<{
-        email: string;
-    }>({
-        email: "",
-    });
+    const { data, setData, post, processing, errors } = useForm({ email: "" });
 
-    const submit: FormEventHandler = (e) => {
-        e.preventDefault();
-
+    const submit: FormEventHandler = (event) => {
+        event.preventDefault();
         post(route("password.email"));
     };
 
     return (
-        <GuestLayout>
+        <GuestLayout
+            title="نسيت كلمة السر؟"
+            description="أدخل بريدك الإلكتروني المسجّل وسنرسل لك رابطًا لإعادة تعيين كلمة السر."
+        >
             <Head title="نسيت كلمة السر" />
 
-            <h1 className="text-3xl font-bold text-gray-900 my-4">
-                نسيت كلمة السر؟
-            </h1>
+            {status && <Banner tone="success" title={status} />}
 
-            <p className="mb-4 text-sm text-gray-600 leading-6">
-                لا داعي للقلق. أدخل بريدك الإلكتروني المسجّل وسنرسل لك رابطًا
-                لإعادة تعيين كلمة السر.
-            </p>
-
-            {status && (
-                <div className="mb-4 font-medium text-sm text-green-600">
-                    {status}
-                </div>
-            )}
-
-            <form onSubmit={submit}>
-                <div>
-                    <InputLabel htmlFor="email" value="بريد الكتروني" />
-
-                    <TextInput
+            <form onSubmit={submit} className="flex flex-col gap-5">
+                <Field label="البريد الإلكتروني" htmlFor="email" error={errors.email}>
+                    <Input
                         id="email"
                         type="email"
                         name="email"
+                        dir="ltr"
+                        className="text-end"
                         value={data.email}
-                        className="mt-1 block w-full"
                         autoComplete="username"
-                        isFocused={true}
-                        onChange={(e) => setData("email", e.target.value)}
+                        autoFocus
+                        aria-invalid={!!errors.email}
+                        onChange={(event) => setData("email", event.target.value)}
                     />
-
-                    <InputError message={errors.email} className="mt-2" />
-                </div>
-
-                <div className="mt-4">
-                    <Button
-                        className="rounded-full w-full flex justify-center items-center"
-                        disabled={processing}
-                    >
-                        إرسال رابط إعادة التعيين
-                    </Button>
-                </div>
-
-                <div className="flex items-center justify-center mt-4">
-                    <Link
-                        href={route("login")}
-                        className="underline text-sm text-gray-600 hover:text-gray-900 rounded-md focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary"
-                    >
-                        العودة إلى تسجيل الدخول
-                    </Link>
-                </div>
+                </Field>
+                <Button size="lg" className="w-full" disabled={processing}>
+                    إرسال رابط إعادة التعيين
+                </Button>
+                <Button variant="ghost" asChild>
+                    <Link href={route("login")}>العودة إلى تسجيل الدخول</Link>
+                </Button>
             </form>
         </GuestLayout>
     );

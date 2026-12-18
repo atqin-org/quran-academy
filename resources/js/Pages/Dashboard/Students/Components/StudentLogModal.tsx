@@ -8,7 +8,9 @@ import {
 import { ScrollArea } from "@/Components/ui/scroll-area";
 import { Skeleton } from "@/Components/ui/skeleton";
 import { usePage } from "@inertiajs/react";
-import { Clock, History, User } from "lucide-react";
+import { History } from "lucide-react";
+import EmptyState from "@/Components/shared/EmptyState";
+import { Badge } from "@/Components/ui/badge";
 import { useEffect, useState } from "react";
 import {
     STUDENT_EVENT_LABELS,
@@ -37,6 +39,7 @@ interface ActivityEntry {
 
 interface Props {
     studentId: string | number;
+    studentName: string;
     open: boolean;
     onOpenChange: (open: boolean) => void;
 }
@@ -80,7 +83,7 @@ function DiffTable({
 
     if (keys.length === 0) {
         return (
-            <p className="text-xs text-muted-foreground">
+            <p className="text-body-xs text-fg-muted">
                 لا توجد تغييرات مسجلة في هذا الحدث.
             </p>
         );
@@ -89,9 +92,9 @@ function DiffTable({
     const hasOld = Object.keys(oldValues).length > 0;
 
     return (
-        <div className="overflow-hidden rounded-md border">
-            <table className="w-full text-xs">
-                <thead className="bg-muted text-muted-foreground">
+        <div className="overflow-hidden rounded-lg border">
+            <table className="w-full text-body-xs">
+                <thead className="bg-canvas text-fg-secondary">
                     <tr>
                         <th className="px-3 py-2 text-start font-medium">
                             الحقل
@@ -115,7 +118,7 @@ function DiffTable({
                                     {label}
                                 </td>
                                 {hasOld && (
-                                    <td className="px-3 py-2 text-muted-foreground">
+                                    <td className="px-3 py-2 text-fg-muted">
                                         {formatStudentFieldValue(
                                             key,
                                             oldValues[key]
@@ -147,10 +150,10 @@ function PropertyList({ properties }: { properties: Record<string, any> }) {
     }
 
     return (
-        <dl className="grid grid-cols-1 gap-1 text-xs sm:grid-cols-2">
+        <dl className="grid grid-cols-1 gap-1 text-body-xs sm:grid-cols-2">
             {entries.map(([key, value]) => (
                 <div key={key} className="flex items-center gap-2">
-                    <dt className="text-muted-foreground">
+                    <dt className="text-fg-muted">
                         {STUDENT_MANUAL_PROP_LABELS[key] ?? key}:
                     </dt>
                     <dd className="font-medium">
@@ -186,20 +189,20 @@ function EntryCard({
     const showDiff = entry.event ? diffEvents.has(entry.event) : false;
 
     return (
-        <div className="space-y-2 rounded-md border bg-card p-3">
+        <div className="flex flex-col gap-3 py-4">
             <div className="flex flex-wrap items-center gap-2 text-sm">
-                <History className="size-4 text-muted-foreground" />
-                <span className="font-medium">{eventLabel}</span>
-                <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
-                    {causerName}
+                <span className="flex size-9 items-center justify-center rounded-lg bg-subtle text-fg-secondary">
+                    <History className="h-4 w-4" strokeWidth={1.75} aria-hidden />
                 </span>
-                <span className="ms-auto text-[11px] text-muted-foreground">
+                <span className="font-semibold">{eventLabel}</span>
+                <Badge variant="secondary">{causerName}</Badge>
+                <span className="ms-auto text-body-xs text-fg-muted">
                     {formatDateTime(entry.created_at)}
                 </span>
             </div>
 
             {entry.event !== "created" && entry.description && (
-                <p className="text-xs text-muted-foreground">
+                <p className="text-body-xs text-fg-muted">
                     {entry.description}
                 </p>
             )}
@@ -217,6 +220,7 @@ function EntryCard({
 
 export default function StudentLogModal({
     studentId,
+    studentName,
     open,
     onOpenChange,
 }: Props) {
@@ -265,10 +269,9 @@ export default function StudentLogModal({
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent dir="rtl" className="max-w-2xl">
                 <DialogHeader>
-                    <DialogTitle>سجل التغييرات</DialogTitle>
+                    <DialogTitle>سجل التغييرات · {studentName}</DialogTitle>
                     <DialogDescription>
-                        جميع الأحداث المسجلة على هذا الطالب مرتبة من الأحدث
-                        للأقدم.
+                        كل الأحداث على هذا الطالب، من الأحدث إلى الأقدم.
                     </DialogDescription>
                 </DialogHeader>
 
@@ -282,20 +285,17 @@ export default function StudentLogModal({
                     )}
 
                     {!loading && error && (
-                        <div className="py-8 text-center text-sm text-destructive">
+                        <div className="py-8 text-center text-sm text-danger-fg">
                             {error}
                         </div>
                     )}
 
                     {!loading && !error && logs && logs.length === 0 && (
-                        <div className="flex flex-col items-center justify-center py-10 text-muted-foreground">
-                            <Clock className="mb-2 size-8" />
-                            <p className="text-sm">لا توجد سجلات لهذا الطالب</p>
-                        </div>
+                        <EmptyState icon={History} title="لا توجد سجلات لهذا الطالب" />
                     )}
 
                     {!loading && !error && logs && logs.length > 0 && (
-                        <div className="space-y-3">
+                        <div className="divide-y">
                             {logs.map((entry) => (
                                 <EntryCard
                                     key={entry.id}
@@ -307,10 +307,7 @@ export default function StudentLogModal({
                     )}
                 </ScrollArea>
 
-                <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
-                    <User className="size-3" />
-                    <span>السجل خاص بالطالب رقم {studentId}</span>
-                </div>
+                <p className="text-body-xs text-fg-muted">السجل خاص بالطالب رقم {studentId}</p>
             </DialogContent>
         </Dialog>
     );

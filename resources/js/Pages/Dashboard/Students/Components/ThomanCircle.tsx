@@ -1,48 +1,29 @@
 interface ThomanCircleProps {
-    value: number; // 0-8
+    /** Athman done in the hizb, 0 to 8. */
+    value: number;
     size?: number;
 }
 
+/** Ring of eight segments, one per thumn, filled clockwise from the top. */
 export default function ThomanCircle({ value, size = 20 }: ThomanCircleProps) {
-    // Ensure value is between 0 and 8
-    const filledSegments = Math.max(0, Math.min(8, value));
-    const cx = size / 2;
-    const cy = size / 2;
-    const radius = size / 2 - 1;
-
-    const slices = Array.from({ length: 8 }, (_, i) => {
-        const isFilled = i < filledSegments;
-        // Each slice is 45 degrees, starting from top (-90 degrees)
-        const startAngle = (i * 45 - 90) * (Math.PI / 180);
-        const endAngle = ((i + 1) * 45 - 90) * (Math.PI / 180);
-
-        // Calculate the path for a pie slice
-        const x1 = cx + radius * Math.cos(startAngle);
-        const y1 = cy + radius * Math.sin(startAngle);
-        const x2 = cx + radius * Math.cos(endAngle);
-        const y2 = cy + radius * Math.sin(endAngle);
-
-        const pathData = [
-            `M ${cx} ${cy}`,
-            `L ${x1} ${y1}`,
-            `A ${radius} ${radius} 0 0 1 ${x2} ${y2}`,
-            "Z",
-        ].join(" ");
-
-        return (
-            <path
-                key={i}
-                d={pathData}
-                fill={isFilled ? "#22c55e" : "#e5e7eb"}
-                stroke="#fff"
-                strokeWidth={0.5}
-            />
-        );
-    });
+    const filled = Math.max(0, Math.min(8, value));
+    const radius = 8;
+    const segment = (2 * Math.PI * radius) / 8;
 
     return (
-        <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
-            {slices}
+        <svg width={size} height={size} viewBox="0 0 20 20" fill="none" aria-hidden>
+            {Array.from({ length: 8 }, (_, index) => (
+                <circle
+                    key={index}
+                    cx="10"
+                    cy="10"
+                    r={radius}
+                    strokeWidth="2.5"
+                    strokeDasharray={`${segment - 1.8} ${segment * 7 + 1.8}`}
+                    transform={`rotate(${index * 45 - 90} 10 10)`}
+                    className={index < filled ? "stroke-progress-hifdh" : "stroke-progress-track"}
+                />
+            ))}
         </svg>
     );
 }

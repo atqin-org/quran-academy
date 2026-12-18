@@ -2,8 +2,12 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Actions\Student\CreateStudentAction;
+use App\Actions\Student\UpdateStudentAction;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\ListStudentsRequest;
+use App\Http\Requests\Api\V1\StoreStudentRequest;
+use App\Http\Requests\Api\V1\UpdateStudentRequest;
 use App\Http\Resources\V1\StudentDetailResource;
 use App\Http\Resources\V1\StudentListItemResource;
 use App\Models\Attendance;
@@ -11,8 +15,10 @@ use App\Models\Student;
 use Dedoc\Scramble\Attributes\Group;
 use Dedoc\Scramble\Attributes\PathParameter;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Validation\ValidationException;
 
 #[Group('Students', 'The students tab: a searchable, sortable list and a detail sheet per student.', weight: 5)]
 class StudentController extends Controller
@@ -54,8 +60,9 @@ class StudentController extends Controller
     /**
      * Student detail.
      *
-     * Everything in the list row plus remaining credits and the 10 most recent memorization and repetition
-     * entries. Archived students can still be opened (`is_deleted: true`), e.g. from an old session sheet.
+     * Everything in the list row plus attendance per status, the subscription, the guardians, the values of the
+     * edit form and the 10 most recent memorization and repetition entries. Archived students can still be
+     * opened (`is_deleted: true`), e.g. from an old session sheet.
      */
     #[PathParameter('student', 'Student id.', example: 1)]
     public function show(Request $request, Student $student): StudentDetailResource
@@ -66,8 +73,60 @@ class StudentController extends Controller
             'غير مصرح لك بالوصول إلى هذا الطالب'
         );
 
+        return $this->detail($student);
+    }
+
+    /**
+     * Register a student.
+     *
+     * Same rules as the web form. A student with the same name and birthdate, archived ones included, is
+     * refused with a message on `first_name`. With `insurance`, the yearly insurance is recorded as paid.
+     * Documents (photo, birth certificate) are added from the web.
+     */
+    public function store(StoreStudentRequest $request, CreateStudentAction $createStudent): JsonResponse
+    {
+        $this->authorizeClass($request, $request->integer('club_id'), $request->integer('category_id'));
+
+        try {
+            $student = $createStudent->execute($request->formData());
+        } catch (ValidationException $exception) {
+            throw ValidationException::withMessages(StoreStudentRequest::apiErrors($exception->errors()));
+        }
+
+        return $this->detail($student)->response()->setStatusCode(201);
+    }
+
+    /**
+     * Update a student.
+     *
+     * Send the whole form. Stored documents are kept.
+     */
+    #[PathParameter('student', 'Student id.', example: 1)]
+    public function update(UpdateStudentRequest $request, Student $student, UpdateStudentAction $updateStudent): StudentDetailResource
+    {
+        $this->authorizeClass($request, $student->club_id, $student->category_id);
+        $this->authorizeClass($request, $request->integer('club_id'), $request->integer('category_id'));
+
+        $updateStudent->execute($student, $request->formData() + [
+            'picture' => $student->picture,
+            'file' => $student->file,
+        ]);
+
+        return $this->detail($student);
+    }
+
+    private function authorizeClass(Request $request, ?int $clubId, ?int $categoryId): void
+    {
+        abort_unless($request->user()->canAccess($clubId, $categoryId), 403, 'لا تملك صلاحية على هذا القسم في هذا النادي');
+    }
+
+    private function detail(Student $student): StudentDetailResource
+    {
         return new StudentDetailResource(
-            self::progressQuery(Student::withTrashed())->whereKey($student->id)->firstOrFail()
+            self::progressQuery(Student::withTrashed())
+                ->with(['father', 'mother'])
+                ->whereKey($student->id)
+                ->firstOrFail()
         );
     }
 

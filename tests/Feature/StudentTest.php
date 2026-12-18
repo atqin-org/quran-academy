@@ -1,9 +1,12 @@
 <?php
 
+use App\Models\Attendance;
 use App\Models\Category;
 use App\Models\Club;
 use App\Models\Guardian;
 use App\Models\Payment;
+use App\Models\Program;
+use App\Models\ProgramSession;
 use App\Models\Student;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -1370,4 +1373,31 @@ it('allows creating student with same birthdate but different name', function ()
 
     $response->assertRedirect(route('students.index'));
     $response->assertSessionHas('success');
+});
+
+it('gives the profile page the balance, the last subscription payment and the latest sessions', function () {
+    $user = User::factory()->create(['role' => 'admin']);
+    $student = Student::factory()->create(['subscription' => 1000, 'sessions_credit' => 2]);
+    Payment::factory()->create(['student_id' => $student->id, 'type' => 'sub', 'value' => 1500, 'created_at' => now()->subDay()]);
+    Payment::factory()->create(['student_id' => $student->id, 'type' => 'ins', 'value' => 200]);
+
+    $program = Program::factory()->create(['club_id' => $student->club_id, 'category_id' => $student->category_id]);
+    $older = ProgramSession::factory()->create(['program_id' => $program->id, 'session_date' => '2026-01-05']);
+    $newer = ProgramSession::factory()->create(['program_id' => $program->id, 'session_date' => '2026-01-12']);
+    // Recorded out of order: the list follows the session date, not the recording date.
+    Attendance::factory()->create(['session_id' => $newer->id, 'student_id' => $student->id, 'status' => 'excused', 'excusedReason' => 'مرض']);
+    Attendance::factory()->create(['session_id' => $older->id, 'student_id' => $student->id, 'status' => 'present']);
+
+    $this->actingAs($user)->get(route('students.show', $student))
+        ->assertInertia(fn ($page) => $page
+            ->component('Dashboard/Students/Show')
+            ->where('student.sessions_credit', 2)
+            ->where('student.is_archived', false)
+            ->where('sessionsPerMonth', 12)
+            ->where('lastPayment.value', fn ($value) => (int) $value === 1500)
+            ->where('testedHizbsCount', 0)
+            ->has('recentSessions', 2)
+            ->where('recentSessions.0.session_id', $newer->id)
+            ->where('recentSessions.0.reason', 'مرض')
+            ->where('recentSessions.1.session_id', $older->id));
 });

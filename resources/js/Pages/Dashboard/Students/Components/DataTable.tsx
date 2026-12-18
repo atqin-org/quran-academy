@@ -1,14 +1,12 @@
-import * as React from "react";
-import {
-    ColumnDef,
-    ColumnFiltersState,
-    getSortedRowModel,
-    VisibilityState,
-    flexRender,
-    getCoreRowModel,
-    getFilteredRowModel,
-    useReactTable,
-} from "@tanstack/react-table";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { router } from "@inertiajs/react";
+import { flexRender, getCoreRowModel, useReactTable, type VisibilityState } from "@tanstack/react-table";
+import { ArrowDown, ArrowUp, ArrowUpDown, Columns3, Download, SearchX } from "lucide-react";
+import EmptyState from "@/Components/shared/EmptyState";
+import FilterMenu from "@/Components/shared/FilterMenu";
+import LinkPagination, { type PageLink } from "@/Components/shared/LinkPagination";
+import SearchInput from "@/Components/shared/SearchInput";
+import { Button } from "@/Components/ui/button";
 import {
     DropdownMenu,
     DropdownMenuCheckboxItem,
@@ -17,275 +15,166 @@ import {
     DropdownMenuRadioItem,
     DropdownMenuTrigger,
 } from "@/Components/ui/dropdown-menu";
-import {
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
-} from "@/Components/ui/table";
-import { Button } from "@/Components/ui/button";
-import { Input } from "@/Components/ui/input";
-import { router } from "@inertiajs/react";
-import { FileSpreadsheet, Search } from "lucide-react";
-import { Separator } from "@/Components/ui/separator";
-import { Badge } from "@/Components/ui/badge";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/Components/ui/select";
 import { Skeleton } from "@/Components/ui/skeleton";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/Components/ui/table";
+import { getColumns, type StudentDisplay } from "./Columns";
 
-interface DataTableProps<TData, TValue> {
-    columns: ColumnDef<TData, TValue>[];
-    data: TData[];
-    searchParams: {
-        categories: string[] | null;
-        clubs: string[] | null;
-        gender: string[] | null;
-        search: string | null;
-        sortBy: string | null;
-        sortType: string | null;
-        per_page: string | null;
-        archived: boolean;
-    };
-    dataDependencies: {
-        categories: {
-            id: number;
-            name: string;
-            students_count: number;
-            gender: string | null;
-        }[];
-        clubs: { id: number; name: string; students_count: number }[];
-        genders: { gender: string; total: number }[];
+export interface StudentFilters {
+    categories: { id: number; name: string; students_count: number; gender: string | null }[];
+    clubs: { id: number; name: string; students_count: number }[];
+    genders: { gender: string; total: number }[];
+}
+
+interface StudentsTableProps {
+    students: { data: StudentDisplay[]; links: PageLink[]; from: number | null; to: number | null; total: number };
+    archived: boolean;
+    isAdmin: boolean;
+    filters: StudentFilters;
+}
+
+const SORTS = [
+    { value: "created_at", label: "تاريخ الإضافة" },
+    { value: "name", label: "الاسم" },
+    { value: "birthdate", label: "العمر" },
+    { value: "ahzab", label: "الأحزاب" },
+];
+
+const PER_PAGE = [10, 25, 50, 100];
+
+/** The details below the student's name cover these, so they start hidden. */
+const HIDDEN_AT_FIRST: VisibilityState = {
+    العمر: false,
+    الجنس: false,
+    الفئة: false,
+    "الاشتراك الشهري": false,
+    "انتهاء الاشتراك": false,
+};
+
+function readQuery() {
+    const params = new URLSearchParams(location.search);
+    const list = (name: string) =>
+        [...params.entries()].filter(([key]) => key.startsWith(`${name}[`)).map(([, value]) => value);
+
+    return {
+        search: params.get("search") ?? "",
+        sortBy: params.get("sortBy") ?? "created_at",
+        sortType: params.get("sortType") === "asc" ? "asc" : "desc",
+        gender: list("gender"),
+        clubs: list("clubs"),
+        categories: list("categories"),
+        perPage: Number(params.get("per_page") ?? 10),
     };
 }
 
-const sortedBy = [
-    {
-        label: "تاريخ الاضافة",
-        value: "created_at",
-        type: {
-            ascLabel: "الاحدث اولا",
-            descLabel: "الاقدم اولا",
-        },
-    },
-    {
-        label: "الاسم",
-        value: "name",
-        type: {
-            ascLabel: "أ-ي",
-            descLabel: "ي-أ",
-        },
-    },
-    {
-        label: "العمر",
-        value: "birthdate",
-        type: {
-            ascLabel: "الاصغر اولا",
-            descLabel: "الاكبر اولا",
-        },
-    },
-    {
-        label: "الاحزاب",
-        value: "ahzab",
-        type: {
-            ascLabel: "الاقل",
-            descLabel: "الاكثر",
-        },
-    },
-];
+export default function StudentsTable({ students, archived, isAdmin, filters }: StudentsTableProps) {
+    const [query, setQuery] = useState(readQuery);
+    const [columnVisibility, setColumnVisibility] = useState<VisibilityState>(HIDDEN_AT_FIRST);
+    const [isLoading, setIsLoading] = useState(false);
+    const firstRender = useRef(true);
 
-const perPageOptions = [10, 25, 50, 100];
+    const update = (changes: Partial<typeof query>) => setQuery((current) => ({ ...current, ...changes }));
 
-export function DataTable<TData, TValue>({
-    columns,
-    data,
-    searchParams,
-    dataDependencies,
-}: DataTableProps<TData, TValue>) {
-    const [columnFilters, setColumnFilters] =
-        React.useState<ColumnFiltersState>([]);
-    const [columnVisibility, setColumnVisibility] =
-        React.useState<VisibilityState>({});
-    const [rowSelection, setRowSelection] = React.useState({});
-    const [searchTerm, setSearchTerm] = React.useState(
-        searchParams.search ?? ""
-    );
-    const [selectedSortBy, setSelectedSortBy] = React.useState(
-        searchParams.sortBy ?? sortedBy[0].value
-    );
-    const [sortTypeIsAsc, setSortTypeIsAsc] = React.useState(
-        searchParams.sortType === "asc"
-    );
-    const [selectedGender, setSelectedGender] = React.useState<string[]>(
-        searchParams.gender ?? []
-    );
-    const [selectedClub, setSelectedClub] = React.useState<string[]>(
-        searchParams.clubs ?? []
-    );
-    const [selectedCategory, setSelectedCategory] = React.useState<string[]>(
-        searchParams.categories ?? []
-    );
-    const [selectedPerPage, setSelectedPerPage] = React.useState(
-        searchParams.per_page ? parseInt(searchParams.per_page) : 10
-    );
-    const [isLoading, setIsLoading] = React.useState(false);
+    const filterParams = {
+        search: query.search || undefined,
+        sortBy: query.sortBy,
+        sortType: query.sortType,
+        gender: query.gender.length > 0 ? query.gender : undefined,
+        clubs: query.clubs.length > 0 ? query.clubs : undefined,
+        categories: query.categories.length > 0 ? query.categories : undefined,
+    };
 
-    const isInitialMount = React.useRef(true);
-    const debounceTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
-
-    const table = useReactTable({
-        data,
-        columns,
-        getCoreRowModel: getCoreRowModel(),
-        getSortedRowModel: getSortedRowModel(),
-        onColumnFiltersChange: setColumnFilters,
-        getFilteredRowModel: getFilteredRowModel(),
-        onColumnVisibilityChange: setColumnVisibility,
-        onRowSelectionChange: setRowSelection,
-        state: {
-            columnFilters,
-            columnVisibility,
-            rowSelection,
-        },
-    });
-
-    const buildRequestData = React.useCallback(() => ({
-        search: searchTerm || undefined,
-        sortBy: selectedSortBy,
-        sortType: sortTypeIsAsc ? "asc" : "desc",
-        gender: selectedGender.length > 0 ? selectedGender : undefined,
-        clubs: selectedClub.length > 0 ? selectedClub : undefined,
-        categories: selectedCategory.length > 0 ? selectedCategory : undefined,
-        per_page: selectedPerPage !== 10 ? selectedPerPage : undefined,
-        archived: searchParams.archived || undefined,
-    }), [searchTerm, selectedSortBy, sortTypeIsAsc, selectedGender, selectedClub, selectedCategory, selectedPerPage, searchParams.archived]);
-
-    const fireRequest = React.useCallback(() => {
-        setIsLoading(true);
-        router.get(route("students.index"), buildRequestData(), {
-            preserveState: true,
-            preserveScroll: true,
-            onFinish: () => setIsLoading(false),
-        });
-    }, [buildRequestData]);
-
-    // Auto-apply filters (search, sort, gender, category, club, per_page) with debounce
-    React.useEffect(() => {
-        if (isInitialMount.current) {
-            isInitialMount.current = false;
+    useEffect(() => {
+        if (firstRender.current) {
+            firstRender.current = false;
             return;
         }
-        if (debounceTimer.current) {
-            clearTimeout(debounceTimer.current);
-        }
-        debounceTimer.current = setTimeout(() => {
-            fireRequest();
-        }, 300);
-        return () => {
-            if (debounceTimer.current) {
-                clearTimeout(debounceTimer.current);
-            }
-        };
-    }, [searchTerm, selectedSortBy, sortTypeIsAsc, selectedGender, selectedClub, selectedCategory, selectedPerPage]);
 
-    const handleSearchTermChange = (
-        event: React.ChangeEvent<HTMLInputElement>
-    ) => {
-        setSearchTerm(event.target.value);
-    };
-    const handleSortByChange = (value: string) => {
-        setSelectedSortBy(value);
-    };
-    const handleSortTypeChange = (value: boolean) => {
-        setSortTypeIsAsc(value);
-    };
-    const handleGenderChange = (gender: string) => {
-        setSelectedGender((prev) =>
-            prev.includes(gender)
-                ? prev.filter((item) => item !== gender)
-                : [...prev, gender]
-        );
-    };
-    const genderTotals: { [key: string]: number } =
-        dataDependencies.genders.reduce(
-            (acc: { [key: string]: number }, gender) => {
-                acc[gender.gender] = gender.total;
-                return acc;
-            },
-            {}
-        );
-    const handleCategoryChange = (categoryId: string) => {
-        setSelectedCategory((prev) =>
-            prev.includes(categoryId)
-                ? prev.filter((item) => item !== categoryId)
-                : [...prev, categoryId]
-        );
-    };
-    const handleClubChange = (clubId: string) => {
-        setSelectedClub((prev) =>
-            prev.includes(clubId)
-                ? prev.filter((item) => item !== clubId)
-                : [...prev, clubId]
-        );
-    };
-    const handlePerPageChange = (value: string) => {
-        setSelectedPerPage(parseInt(value));
-    };
-    const handleExport = () => {
-        window.open(
-            route("students.export", {
-                search: searchTerm || undefined,
-                sortBy: selectedSortBy,
-                sortType: sortTypeIsAsc ? "asc" : "desc",
-                categories: selectedCategory.length > 0 ? selectedCategory : undefined,
-                clubs: selectedClub.length > 0 ? selectedClub : undefined,
-                gender: selectedGender.length > 0 ? selectedGender : undefined,
-            }),
-            "_new"
-        );
-    };
+        const timer = setTimeout(() => {
+            setIsLoading(true);
+            router.get(
+                route("students.index"),
+                {
+                    ...filterParams,
+                    per_page: query.perPage !== 10 ? query.perPage : undefined,
+                    archived: archived || undefined,
+                },
+                { preserveState: true, preserveScroll: true, onFinish: () => setIsLoading(false) }
+            );
+        }, 300);
+
+        return () => clearTimeout(timer);
+    }, [query]);
+
+    const columns = useMemo(() => getColumns(archived, isAdmin), [archived, isAdmin]);
+    const table = useReactTable({
+        data: students.data,
+        columns,
+        getCoreRowModel: getCoreRowModel(),
+        onColumnVisibilityChange: setColumnVisibility,
+        state: { columnVisibility },
+    });
+
+    const genderTotal = (gender: string) => filters.genders.find((item) => item.gender === gender)?.total ?? 0;
+    const hasFilters =
+        query.search !== "" || query.gender.length + query.clubs.length + query.categories.length > 0;
+    const SortArrow = query.sortType === "asc" ? ArrowUp : ArrowDown;
 
     return (
-        <div className="w-full">
-            <div className="flex items-center py-4 gap-2 w-full">
-                <div className="relative flex items-center w-full">
-                    <Search className="absolute start-3 h-4 w-4 text-muted-foreground pointer-events-none" />
-                    <Input
-                        placeholder="ابحث عن طالب.."
-                        value={searchTerm}
-                        onChange={handleSearchTermChange}
-                        className="ps-9"
-                    />
-                </div>
-                <div className="hidden xl:flex items-center w-fit gap-2">
-                    <Separator
-                        orientation="vertical"
-                        className="h-8 w-0.5 bg-neutral-300 rounded-3xl"
-                    />
-                    <div className=" flex items-center gap-2 ps-2 w-fit rounded-md">
-                        <span className="text-nowrap">رتب :</span>
+        <div className="flex flex-col gap-4">
+            <div className="flex flex-wrap items-center gap-2">
+                <SearchInput
+                    value={query.search}
+                    onValueChange={(search) => update({ search })}
+                    placeholder="ابحث باسم الطالب"
+                    className="xl:w-80"
+                />
+                <FilterMenu
+                    label="الجنس"
+                    selected={query.gender}
+                    onChange={(gender) => update({ gender })}
+                    options={[
+                        { value: "male", label: "الذكور", count: genderTotal("male") },
+                        { value: "female", label: "الإناث", count: genderTotal("female") },
+                    ]}
+                />
+                <FilterMenu
+                    label="الفئة"
+                    selected={query.categories}
+                    onChange={(categories) => update({ categories })}
+                    options={filters.categories.map((category) => ({
+                        value: String(category.id),
+                        label: categoryLabel(category.name, category.gender),
+                        count: category.students_count,
+                    }))}
+                />
+                <FilterMenu
+                    label="النادي"
+                    selected={query.clubs}
+                    onChange={(clubs) => update({ clubs })}
+                    options={filters.clubs.map((club) => ({
+                        value: String(club.id),
+                        label: club.name,
+                        count: club.students_count,
+                    }))}
+                />
+
+                <div className="flex flex-wrap items-center gap-2 lg:ms-auto">
+                    <div className="flex">
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                                <Button variant="outline">
-                                    {
-                                        sortedBy.find(
-                                            (sort) =>
-                                                sort.value === selectedSortBy
-                                        )?.label
-                                    }
+                                <Button variant="outline" className="rounded-e-none border-e-0">
+                                    <ArrowUpDown className="h-4 w-4" />
+                                    {SORTS.find((sort) => sort.value === query.sortBy)?.label}
                                 </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
                                 <DropdownMenuRadioGroup
-                                    dir="rtl"
-                                    value={selectedSortBy}
-                                    onValueChange={handleSortByChange}
+                                    value={query.sortBy}
+                                    onValueChange={(sortBy) => update({ sortBy })}
                                 >
-                                    {sortedBy.map((sort) => (
-                                        <DropdownMenuRadioItem
-                                            key={sort.value}
-                                            value={sort.value}
-                                            className="capitalize"
-                                        >
+                                    {SORTS.map((sort) => (
+                                        <DropdownMenuRadioItem key={sort.value} value={sort.value}>
                                             {sort.label}
                                         </DropdownMenuRadioItem>
                                     ))}
@@ -294,439 +183,133 @@ export function DataTable<TData, TValue>({
                         </DropdownMenu>
                         <Button
                             variant="outline"
-                            onClick={() => handleSortTypeChange(!sortTypeIsAsc)}
+                            size="icon"
+                            className="rounded-s-none"
+                            aria-label={query.sortType === "asc" ? "ترتيب تصاعدي" : "ترتيب تنازلي"}
+                            title={query.sortType === "asc" ? "تصاعدي" : "تنازلي"}
+                            onClick={() => update({ sortType: query.sortType === "asc" ? "desc" : "asc" })}
                         >
-                            {sortTypeIsAsc
-                                ? "تصاعديا"
-                                : "تنازليا"}
+                            <SortArrow className="h-4 w-4" />
                         </Button>
                     </div>
-                    <Separator
-                        orientation="vertical"
-                        className="h-8 w-0.5 bg-neutral-300 rounded-3xl"
-                    />
-                    <div className="flex items-center gap-2 ring-2ring-primary w-fit rounded-md">
-                        <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                                <Button
-                                    variant="outline"
-                                    className="flex gap-1"
-                                >
-                                    <span>الجنس</span>
-                                    <Badge className="px-1.5">
-                                        {selectedGender.length}
-                                    </Badge>
-                                </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                                <DropdownMenuCheckboxItem
-                                    dir="rtl"
-                                    className="capitalize"
-                                    checked={selectedGender.includes("male")}
-                                    onClick={(e) => {
-                                        e.preventDefault();
-                                        e.stopPropagation();
-                                        handleGenderChange("male");
-                                    }}
-                                >
-                                    الذكور ({genderTotals.male || 0})
-                                </DropdownMenuCheckboxItem>
-                                <DropdownMenuCheckboxItem
-                                    dir="rtl"
-                                    className="capitalize"
-                                    checked={selectedGender.includes("female")}
-                                    onClick={(e) => {
-                                        e.preventDefault();
-                                        e.stopPropagation();
-                                        handleGenderChange("female");
-                                    }}
-                                >
-                                    الاناث ({genderTotals.female || 0})
-                                </DropdownMenuCheckboxItem>
-                            </DropdownMenuContent>
-                        </DropdownMenu>
-                        <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                                <Button
-                                    variant="outline"
-                                    className="flex gap-1"
-                                >
-                                    <span>الفئة</span>
-                                    <Badge className="px-1.5">
-                                        {selectedCategory.length}
-                                    </Badge>
-                                </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                                {dataDependencies.categories.map((category) => (
-                                    <DropdownMenuCheckboxItem
-                                        dir="rtl"
-                                        key={category.id}
-                                        className="capitalize"
-                                        checked={selectedCategory.includes(
-                                            category.id.toString()
-                                        )}
-                                        onClick={(e) => {
-                                            e.preventDefault();
-                                            e.stopPropagation();
-                                            handleCategoryChange(
-                                                category.id.toString()
-                                            );
-                                        }}
-                                    >
-                                        <div className="flex gap-2 justify-between w-full">
-                                            <span
-                                                className={`
-                                            ${
-                                                category.gender === "male"
-                                                    ? "text-blue-500"
-                                                    : category.gender ===
-                                                      "female"
-                                                    ? "text-pink-500"
-                                                    : ""
-                                            }
-                                            `}
-                                            >
-                                                {category.name}
-                                            </span>
-                                            <span className="m-0">
-                                                ({category.students_count})
-                                            </span>
-                                        </div>
-                                    </DropdownMenuCheckboxItem>
-                                ))}
-                            </DropdownMenuContent>
-                        </DropdownMenu>
-                        <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                                <Button
-                                    variant="outline"
-                                    className="flex gap-1"
-                                >
-                                    <span>النادي</span>
-                                    <Badge className="px-1.5">
-                                        {selectedClub.length}
-                                    </Badge>
-                                </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                                {dataDependencies.clubs.map((club) => (
-                                    <DropdownMenuCheckboxItem
-                                        dir="rtl"
-                                        key={club.id}
-                                        className="capitalize"
-                                        checked={selectedClub.includes(
-                                            club.id.toString()
-                                        )}
-                                        onClick={(e) => {
-                                            e.preventDefault();
-                                            e.stopPropagation();
-                                            handleClubChange(
-                                                club.id.toString()
-                                            );
-                                        }}
-                                    >
-                                        <div className="flex gap-2 justify-between w-full">
-                                            <span>{club.name}</span>
-                                            <span className="m-0">
-                                                ({club.students_count})
-                                            </span>
-                                        </div>
-                                    </DropdownMenuCheckboxItem>
-                                ))}
-                            </DropdownMenuContent>
-                        </DropdownMenu>
-                        <Separator
-                            orientation="vertical"
-                            className="h-8 w-0.5 bg-neutral-300 rounded-3xl"
-                        />
-                    </div>
-                    <div className="flex items-center gap-2">
-                        <Button
-                            variant="outline"
-                            className="flex gap-1"
-                            onClick={handleExport}
-                        >
-                            <span>تصدير</span>
-                            <FileSpreadsheet />
-                        </Button>
-                    </div>
-                </div>
-                <Separator
-                    orientation="vertical"
-                    className="h-8 w-0.5 bg-neutral-300 rounded-3xl"
-                />
-                <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                        <Button variant="outline" className="ml-auto">
-                            اخفاء
-                        </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="start">
-                        {table
-                            .getAllColumns()
-                            .filter((column) => column.getCanHide())
-                            .map((column) => {
-                                return (
-                                    <DropdownMenuCheckboxItem
-                                        dir="rtl"
-                                        key={column.id}
-                                        className="capitalize"
-                                        checked={column.getIsVisible()}
-                                        onCheckedChange={(value) =>
-                                            column.toggleVisibility(!!value)
-                                        }
-                                    >
-                                        {column.id}
-                                    </DropdownMenuCheckboxItem>
-                                );
-                            })}
-                    </DropdownMenuContent>
-                </DropdownMenu>
-            </div>
-            <div className="flex lg:flex-row flex-col justify-between items-start lg:items-center gap-2 xl:hidden my-3">
-                <div className="flex justify-start  items-center gap-2 ps-2 w-fit rounded-md">
-                    <span className="text-nowrap">رتب :</span>
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                             <Button variant="outline">
-                                {
-                                    sortedBy.find(
-                                        (sort) => sort.value === selectedSortBy
-                                    )?.label
-                                }
+                                <Columns3 className="h-4 w-4" />
+                                الأعمدة
                             </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
-                            <DropdownMenuRadioGroup
-                                dir="rtl"
-                                value={selectedSortBy}
-                                onValueChange={handleSortByChange}
-                            >
-                                {sortedBy.map((sort) => (
-                                    <DropdownMenuRadioItem
-                                        key={sort.value}
-                                        value={sort.value}
-                                        className="capitalize"
+                            {table
+                                .getAllColumns()
+                                .filter((column) => column.getCanHide())
+                                .map((column) => (
+                                    <DropdownMenuCheckboxItem
+                                        key={column.id}
+                                        checked={column.getIsVisible()}
+                                        onSelect={(event) => event.preventDefault()}
+                                        onCheckedChange={(visible) => column.toggleVisibility(!!visible)}
                                     >
-                                        {sort.label}
-                                    </DropdownMenuRadioItem>
+                                        {column.id}
+                                    </DropdownMenuCheckboxItem>
                                 ))}
-                            </DropdownMenuRadioGroup>
                         </DropdownMenuContent>
                     </DropdownMenu>
                     <Button
                         variant="outline"
-                        onClick={() => handleSortTypeChange(!sortTypeIsAsc)}
+                        onClick={() => window.open(route("students.export", filterParams), "_new")}
                     >
-                        {sortTypeIsAsc ? "تصاعديا" : "تنازليا"}
-                    </Button>
-                </div>
-                <Separator
-                    orientation="vertical"
-                    className="h-8 w-0.5 bg-neutral-300 rounded-3xl lg:inline-block hidden"
-                />
-                <div className="flex items-center gap-2 ring-2ring-primary w-fit rounded-md">
-                    <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                            <Button variant="outline" className="flex gap-1">
-                                <span>الجنس</span>
-                                <Badge className="px-1.5">
-                                    {selectedGender.length}
-                                </Badge>
-                            </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                            <DropdownMenuCheckboxItem
-                                dir="rtl"
-                                className="capitalize"
-                                checked={selectedGender.includes("male")}
-                                onClick={(e) => {
-                                    e.preventDefault();
-                                    e.stopPropagation();
-                                    handleGenderChange("male");
-                                }}
-                            >
-                                الذكور ({genderTotals.male || 0})
-                            </DropdownMenuCheckboxItem>
-                            <DropdownMenuCheckboxItem
-                                dir="rtl"
-                                className="capitalize"
-                                checked={selectedGender.includes("female")}
-                                onClick={(e) => {
-                                    e.preventDefault();
-                                    e.stopPropagation();
-                                    handleGenderChange("female");
-                                }}
-                            >
-                                الاناث ({genderTotals.female || 0})
-                            </DropdownMenuCheckboxItem>
-                        </DropdownMenuContent>
-                    </DropdownMenu>
-                    <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                            <Button variant="outline" className="flex gap-1">
-                                <span>الفئة</span>
-                                <Badge className="px-1.5">
-                                    {selectedCategory.length}
-                                </Badge>
-                            </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                            {dataDependencies.categories.map((category) => (
-                                <DropdownMenuCheckboxItem
-                                    dir="rtl"
-                                    key={category.id}
-                                    className="capitalize"
-                                    checked={selectedCategory.includes(
-                                        category.id.toString()
-                                    )}
-                                    onClick={(e) => {
-                                        e.preventDefault();
-                                        e.stopPropagation();
-                                        handleCategoryChange(
-                                            category.id.toString()
-                                        );
-                                    }}
-                                >
-                                    <div className="flex gap-2 justify-between w-full">
-                                        <span
-                                            className={`
-                                            ${
-                                                category.gender === "male"
-                                                    ? "text-blue-500"
-                                                    : category.gender ===
-                                                      "female"
-                                                    ? "text-pink-500"
-                                                    : ""
-                                            }
-                                            `}
-                                        >
-                                            {category.name}
-                                        </span>
-                                        <span className="m-0">
-                                            ({category.students_count})
-                                        </span>
-                                    </div>
-                                </DropdownMenuCheckboxItem>
-                            ))}
-                        </DropdownMenuContent>
-                    </DropdownMenu>
-                    <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                            <Button variant="outline" className="flex gap-1">
-                                <span>النادي</span>
-                                <Badge className="px-1.5">
-                                    {selectedClub.length}
-                                </Badge>
-                            </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                            {dataDependencies.clubs.map((club) => (
-                                <DropdownMenuCheckboxItem
-                                    dir="rtl"
-                                    key={club.id}
-                                    className="capitalize"
-                                    checked={selectedClub.includes(
-                                        club.id.toString()
-                                    )}
-                                    onClick={(e) => {
-                                        e.preventDefault();
-                                        e.stopPropagation();
-                                        handleClubChange(club.id.toString());
-                                    }}
-                                >
-                                    <div className="flex gap-2 justify-between w-full">
-                                        <span>{club.name}</span>
-                                        <span className="m-0">
-                                            ({club.students_count})
-                                        </span>
-                                    </div>
-                                </DropdownMenuCheckboxItem>
-                            ))}
-                        </DropdownMenuContent>
-                    </DropdownMenu>
-                </div>
-                <Separator
-                    orientation="vertical"
-                    className="h-8 w-0.5 bg-neutral-300 rounded-3xl lg:inline-block hidden"
-                />
-                <div className="flex items-center gap-2">
-                    <Button variant="outline" className="flex gap-1" onClick={handleExport}>
-                        <span>تصدير</span>
-                        <FileSpreadsheet />
+                        <Download className="h-4 w-4" />
+                        تصدير
                     </Button>
                 </div>
             </div>
 
-            <div className="rounded-md border">
-                <Table className="mx-2">
+            <div className="overflow-hidden rounded-xl border" aria-busy={isLoading}>
+                <Table>
                     <TableHeader>
-                        {table.getHeaderGroups().map((headerGroup) => (
-                            <TableRow key={headerGroup.id}>
-                                {headerGroup.headers.map((header) => {
-                                    return (
-                                        <TableHead key={header.id}>
-                                            {header.isPlaceholder
-                                                ? null
-                                                : flexRender(
-                                                      header.column.columnDef
-                                                          .header,
-                                                      header.getContext()
-                                                  )}
-                                        </TableHead>
-                                    );
-                                })}
+                        {table.getHeaderGroups().map((group) => (
+                            <TableRow key={group.id}>
+                                {group.headers.map((header) => (
+                                    <TableHead key={header.id}>
+                                        {flexRender(header.column.columnDef.header, header.getContext())}
+                                    </TableHead>
+                                ))}
                             </TableRow>
                         ))}
                     </TableHeader>
                     <TableBody>
-                        {isLoading ? (
-                            Array.from({ length: selectedPerPage > 10 ? 10 : selectedPerPage }).map((_, i) => (
-                                <TableRow key={`skeleton-${i}`}>
-                                    {columns.map((_, colIdx) => (
-                                        <TableCell key={colIdx} className="p-3">
-                                            <Skeleton className="h-5 w-full" />
-                                        </TableCell>
-                                    ))}
+                        {isLoading &&
+                            Array.from({ length: Math.min(query.perPage, 10) }, (_, index) => (
+                                <TableRow key={index}>
+                                    <TableCell colSpan={table.getVisibleLeafColumns().length}>
+                                        <div className="flex items-center gap-3">
+                                            <Skeleton className="size-9 rounded-lg" />
+                                            <Skeleton className="h-4 w-48" />
+                                            <Skeleton className="ms-auto h-4 w-1/3" />
+                                        </div>
+                                    </TableCell>
                                 </TableRow>
-                            ))
-                        ) : table.getRowModel().rows?.length ? (
+                            ))}
+                        {!isLoading &&
                             table.getRowModel().rows.map((row) => (
-                                <TableRow
-                                    key={row.id}
-                                    data-state={
-                                        row.getIsSelected() && "selected"
-                                    }
-                                >
+                                <TableRow key={row.id}>
                                     {row.getVisibleCells().map((cell) => (
-                                        <TableCell
-                                            key={cell.id}
-                                            className="p-3"
-                                        >
-                                            {flexRender(
-                                                cell.column.columnDef.cell,
-                                                cell.getContext()
-                                            )}
+                                        <TableCell key={cell.id}>
+                                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
                                         </TableCell>
                                     ))}
                                 </TableRow>
-                            ))
-                        ) : (
-                            <TableRow>
-                                <TableCell
-                                    colSpan={columns.length}
-                                    className="h-24 text-center"
-                                >
-                                    No results.
-                                </TableCell>
-                            </TableRow>
-                        )}
+                            ))}
                     </TableBody>
                 </Table>
+                {!isLoading && students.data.length === 0 && (
+                    <EmptyState
+                        icon={SearchX}
+                        title={hasFilters ? "لا يوجد طلاب بهذه المرشّحات" : "لا يوجد طلاب هنا بعد"}
+                        description={hasFilters ? "غيّر الفئة أو النادي، أو امسح المرشّحات لعرض كل الطلاب." : undefined}
+                        action={
+                            hasFilters && (
+                                <Button
+                                    variant="outline"
+                                    onClick={() => update({ search: "", gender: [], clubs: [], categories: [] })}
+                                >
+                                    مسح المرشّحات
+                                </Button>
+                            )
+                        }
+                    />
+                )}
             </div>
+
+            {students.total > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 text-body-sm text-fg-muted">
+                        <Select value={String(query.perPage)} onValueChange={(value) => update({ perPage: Number(value) })}>
+                            <SelectTrigger className="h-9 w-20" aria-label="عدد الصفوف في الصفحة">
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {PER_PAGE.map((option) => (
+                                    <SelectItem key={option} value={String(option)}>
+                                        {option}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                        عرض {students.from} إلى {students.to} من {students.total}
+                    </div>
+                    <LinkPagination links={students.links} />
+                </div>
+            )}
         </div>
     );
 }
 
-export { perPageOptions };
+/** Two categories can share a name and differ only by gender. */
+export function categoryLabel(name: string, gender?: string | null): string {
+    if (gender === "male") {
+        return `${name} (ذكور)`;
+    }
+    return gender === "female" ? `${name} (إناث)` : name;
+}

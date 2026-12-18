@@ -1,117 +1,76 @@
 import { FormEventHandler } from "react";
-import Checkbox from "@/Components/Checkbox";
-import GuestLayout from "@/Layouts/GuestLayout";
-import InputError from "@/Components/InputError";
-import InputLabel from "@/Components/InputLabel";
-import PrimaryButton from "@/Components/PrimaryButton";
-import TextInput from "@/Components/TextInput";
 import { Head, Link, useForm } from "@inertiajs/react";
+import { Loader2 } from "lucide-react";
+import Banner from "@/Components/shared/Banner";
+import Field from "@/Components/shared/Field";
+import PasswordInput from "@/Components/shared/PasswordInput";
 import { Button } from "@/Components/ui/button";
+import { Checkbox } from "@/Components/ui/checkbox";
+import { Input } from "@/Components/ui/input";
+import GuestLayout from "@/Layouts/GuestLayout";
 
-export default function Login({
-    status,
-    canResetPassword,
-}: {
-    status?: string;
-    canResetPassword: boolean;
-}) {
-    const { data, setData, post, processing, errors, reset } = useForm<{
-        email: string;
-        password: string;
-        remember: boolean;
-    }>({
+export default function Login({ status, canResetPassword }: { status?: string; canResetPassword: boolean }) {
+    const { data, setData, post, processing, errors, reset } = useForm({
         email: "",
         password: "",
         remember: false,
     });
 
-    const submit: FormEventHandler = (e) => {
-        e.preventDefault();
-
-        post(route("login"), {
-            onFinish: () => reset("password"),
-        });
+    const submit: FormEventHandler = (event) => {
+        event.preventDefault();
+        post(route("login"), { onFinish: () => reset("password") });
     };
 
     return (
-        <GuestLayout>
-            <Head title="Log in" />
+        <GuestLayout title="تسجيل الدخول" description="لوحة إدارة النوادي">
+            <Head title="تسجيل الدخول" />
 
-            {status && (
-                <div className="mb-4 font-medium text-sm text-green-600">
-                    {status}
-                </div>
-            )}
-            <h1 className="text-3xl font-bold text-gray-900 my-4">تسجيل الدخول</h1>
-            <form onSubmit={submit}>
-                <div>
-                    <InputLabel htmlFor="email" value="بريد الكتروني" />
+            {status && <Banner tone="success" title={status} />}
 
-                    <TextInput
+            <form onSubmit={submit} className="flex flex-col gap-5">
+                <Field label="البريد الإلكتروني" htmlFor="email" error={errors.email}>
+                    <Input
                         id="email"
                         type="email"
                         name="email"
+                        dir="ltr"
+                        className="text-end"
                         value={data.email}
-                        className="mt-1 block w-full"
                         autoComplete="username"
-                        isFocused={true}
-                        onChange={(e) => setData("email", e.target.value)}
+                        autoFocus
+                        aria-invalid={!!errors.email}
+                        onChange={(event) => setData("email", event.target.value)}
                     />
-
-                    <InputError message={errors.email} className="mt-2" />
-                </div>
-
-                <div className="mt-4">
-                    <InputLabel htmlFor="password" value="كلمة السر" />
-
-                    <TextInput
+                </Field>
+                <Field label="كلمة السر" htmlFor="password" error={errors.password}>
+                    <PasswordInput
                         id="password"
-                        type="password"
                         name="password"
                         value={data.password}
-                        className="mt-1 block w-full"
                         autoComplete="current-password"
-                        onChange={(e) => setData("password", e.target.value)}
+                        aria-invalid={!!errors.password}
+                        onChange={(event) => setData("password", event.target.value)}
                     />
-
-                    <InputError message={errors.password} className="mt-2" />
-                </div>
-
-                <div className="block mt-4">
-                    <label className="flex items-center">
+                </Field>
+                <div className="flex items-center justify-between gap-3">
+                    <label className="flex cursor-pointer items-center gap-2 text-sm text-fg-secondary">
                         <Checkbox
-                            className="text-primary ring-primary border-primary"
                             name="remember"
                             checked={data.remember}
-                            onChange={(e) =>
-                                setData("remember", e.target.checked as boolean)
-                            }
+                            onCheckedChange={(checked) => setData("remember", checked === true)}
                         />
-                        <span className="ms-2 text-sm text-gray-600">
-                            حفظ المعلومات
-                        </span>
+                        حفظ المعلومات
                     </label>
-                </div>
-
-                <div className="mt-4">
-                    <Button
-                        className="rounded-full w-full flex justify-center items-center"
-                        disabled={processing}
-                    >
-                        تسجيل الدخول
-                    </Button>
-                </div>
-
-                {canResetPassword && (
-                    <div className="flex items-center justify-center mt-4">
-                        <Link
-                            href={route("password.request")}
-                            className="underline text-sm text-gray-600 hover:text-gray-900 rounded-md focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary"
-                        >
+                    {canResetPassword && (
+                        <Link href={route("password.request")} className="rounded-sm text-sm font-medium hover:underline">
                             نسيت كلمة السر؟
                         </Link>
-                    </div>
-                )}
+                    )}
+                </div>
+                <Button size="lg" className="w-full" disabled={processing}>
+                    {processing && <Loader2 className="h-4 w-4 animate-spin" />}
+                    {processing ? "جارٍ الدخول..." : "الدخول"}
+                </Button>
             </form>
         </GuestLayout>
     );

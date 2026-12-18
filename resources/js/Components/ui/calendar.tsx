@@ -1,4 +1,5 @@
 import * as React from "react";
+import { arDZ } from "date-fns/locale";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from "lucide-react";
 import { DayPicker } from "react-day-picker";
 
@@ -7,74 +8,56 @@ import { buttonVariants } from "@/Components/ui/button";
 
 export type CalendarProps = React.ComponentProps<typeof DayPicker>;
 
-function Calendar({
-    className,
-    classNames,
-    showOutsideDays = true,
-    ...props
-}: CalendarProps) {
+const navButton = cn(buttonVariants({ variant: "outline", size: "icon" }), "absolute top-3 z-10 size-9");
+
+function Calendar({ className, classNames, showOutsideDays = true, ...props }: CalendarProps) {
     return (
         <DayPicker
+            dir="rtl"
+            locale={arDZ}
             showOutsideDays={showOutsideDays}
-            className={cn("p-3", className)}
+            className={cn("relative w-fit p-3", className)}
             classNames={{
-                months: "flex flex-col sm:flex-row gap-y-4 sm:gap-x-6 sm:gap-y-0",
-                month: "flex flex-col gap-4 first:border-s first:ps-4",
-                month_caption: "flex justify-center pt-1 relative items-center",
-                caption_label: "inline-flex items-center gap-1 text-sm font-medium",
-                nav: "flex items-center gap-1",
-                button_previous: cn(
-                    buttonVariants({ variant: "outline" }),
-                    "absolute start-1 top-1 h-7 w-7 bg-transparent p-0 opacity-50 hover:opacity-100"
-                ),
-                button_next: cn(
-                    buttonVariants({ variant: "outline" }),
-                    "absolute end-1 top-1 h-7 w-7 bg-transparent p-0 opacity-50 hover:opacity-100"
-                ),
+                months: "flex flex-col gap-6 sm:flex-row",
+                month: "flex flex-col gap-3",
+                month_caption: "flex h-9 items-center justify-center px-10",
+                caption_label: "inline-flex items-center gap-1 text-sm font-semibold",
+                nav: "contents",
+                button_previous: cn(navButton, "start-3"),
+                button_next: cn(navButton, "end-3"),
                 month_grid: "w-full border-collapse",
                 weekdays: "flex",
-                weekday:
-                    "text-muted-foreground rounded-md w-9 font-normal text-[0.8rem]",
-                week: "flex w-full mt-2",
-                day: cn(
-                    "h-9 w-9 text-center text-sm p-0 relative",
-                    "[&:has([aria-selected].range_end)]:rounded-e-md",
-                    "[&:has([aria-selected].outside)]:bg-accent/50",
-                    "[&:has([aria-selected])]:bg-accent",
-                    "first:[&:has([aria-selected])]:rounded-s-md",
-                    "last:[&:has([aria-selected])]:rounded-e-md",
-                    "focus-within:relative focus-within:z-20"
-                ),
+                weekday: "w-9 text-body-xs font-normal text-fg-muted",
+                week: "mt-1 flex w-full",
+                day: "group relative size-9 p-0 text-center text-sm",
                 day_button: cn(
-                    buttonVariants({ variant: "ghost" }),
-                    "h-9 w-9 p-0 font-normal aria-selected:opacity-100"
+                    "size-9 rounded-md transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none",
+                    "group-data-[selected]:bg-primary group-data-[selected]:text-primary-foreground"
                 ),
-                range_end: "range_end",
-                selected:
-                    "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground focus:bg-primary focus:text-primary-foreground",
-                today: "bg-accent text-accent-foreground",
-                outside:
-                    "outside text-muted-foreground opacity-50 aria-selected:bg-accent/50 aria-selected:text-muted-foreground aria-selected:opacity-30",
-                disabled: "text-muted-foreground opacity-50",
+                range_start: "rounded-s-md bg-accent",
+                range_end: "rounded-e-md bg-accent",
                 range_middle:
-                    "aria-selected:bg-accent aria-selected:text-accent-foreground",
+                    "bg-accent [&>button]:group-data-[selected]:bg-transparent [&>button]:group-data-[selected]:text-foreground",
+                selected: "",
+                today: "font-bold",
+                outside: "text-fg-subtle opacity-50",
+                disabled: "text-disabled-foreground",
                 hidden: "invisible",
                 dropdowns: "flex items-center gap-2",
                 dropdown_root:
-                    "relative inline-flex items-center gap-1 rounded-md border border-input bg-background px-2 py-1 hover:bg-accent hover:text-accent-foreground cursor-pointer",
-                dropdown:
-                    "absolute inset-0 z-10 cursor-pointer opacity-0",
+                    "relative inline-flex cursor-pointer items-center gap-1 rounded-md border border-input bg-card px-2 py-1 hover:bg-accent",
+                dropdown: "absolute inset-0 z-10 cursor-pointer opacity-0",
                 ...classNames,
             }}
             components={{
-                Chevron: ({ orientation, className: chevronClassName, ...chevronProps }) => {
+                Chevron: ({ orientation, className: chevronClassName }) => {
                     const Icon = {
                         left: ChevronLeft,
                         right: ChevronRight,
                         up: ChevronUp,
                         down: ChevronDown,
                     }[orientation ?? "right"];
-                    return <Icon className={cn("h-4 w-4", chevronClassName)} {...chevronProps} />;
+                    return <Icon className={cn("h-4 w-4", chevronClassName)} />;
                 },
             }}
             {...props}

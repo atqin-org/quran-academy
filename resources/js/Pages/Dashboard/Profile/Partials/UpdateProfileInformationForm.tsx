@@ -1,209 +1,129 @@
-import InputError from "@/Components/InputError";
-import InputLabel from "@/Components/InputLabel";
-import PrimaryButton from "@/Components/PrimaryButton";
-import TextInput from "@/Components/TextInput";
-import AvatarPicker from "@/Components/costume-cn/AvatarPicker";
-import { Link, useForm, usePage } from "@inertiajs/react";
-import { Transition } from "@headlessui/react";
 import { FormEventHandler } from "react";
-import {
-    AvatarStyle,
-    BoringVariant,
-    HashvatarMode,
-    HashvatarTones,
-    PageProps,
-} from "@/types";
+import { Link, useForm, usePage } from "@inertiajs/react";
+import AvatarPicker from "@/Components/costume-cn/AvatarPicker";
+import Banner from "@/Components/shared/Banner";
+import Field from "@/Components/shared/Field";
+import SectionCard from "@/Components/shared/SectionCard";
+import { Button } from "@/Components/ui/button";
+import { Input } from "@/Components/ui/input";
+import { AvatarStyle, BoringVariant, HashvatarMode, HashvatarTones, PageProps } from "@/types";
 
-export default function UpdateProfileInformation({
-    mustVerifyEmail,
-    status,
-    className = "",
-}: {
+interface Props {
     mustVerifyEmail: boolean;
     status?: string;
-    className?: string;
-}) {
+}
+
+export default function UpdateProfileInformationForm({ mustVerifyEmail, status }: Props) {
     const user = usePage<PageProps>().props.auth.user;
 
-    const { data, setData, patch, errors, processing, recentlySuccessful } =
-        useForm({
-            name: user.name,
-            last_name: user.last_name,
-            phone: user.phone,
-            email: user.email,
-            avatar_style: (user.avatar_style ?? "initials") as AvatarStyle,
-            avatar_color: user.avatar_color ?? null,
-            avatar_variant: (user.avatar_variant ?? null) as BoringVariant | null,
-            hashvatar_mode: (user.hashvatar_mode ?? null) as HashvatarMode | null,
-            hashvatar_animated: !!user.hashvatar_animated,
-            hashvatar_tones: (user.hashvatar_tones ?? null) as HashvatarTones | null,
-        });
+    const { data, setData, patch, errors, processing, recentlySuccessful } = useForm({
+        name: user.name,
+        last_name: user.last_name,
+        phone: user.phone,
+        email: user.email,
+        avatar_style: (user.avatar_style ?? "initials") as AvatarStyle,
+        avatar_color: user.avatar_color ?? null,
+        avatar_variant: (user.avatar_variant ?? null) as BoringVariant | null,
+        hashvatar_mode: (user.hashvatar_mode ?? null) as HashvatarMode | null,
+        hashvatar_animated: !!user.hashvatar_animated,
+        hashvatar_tones: (user.hashvatar_tones ?? null) as HashvatarTones | null,
+    });
 
-    const submit: FormEventHandler = (e) => {
-        e.preventDefault();
+    const submit: FormEventHandler = (event) => {
+        event.preventDefault();
         patch(route("profile.update"));
     };
 
     return (
-        <section className={className}>
-            <header>
-                <h2 className="text-lg font-medium text-gray-900">
-                    المعلومات الشخصية
-                </h2>
+        <form onSubmit={submit} className="flex flex-col gap-6">
+            <SectionCard title="الصورة الرمزية" description="تظهر في الشريط الجانبي وفي سجلّ النشاط.">
+                <AvatarPicker
+                    user={{ name: data.name, last_name: data.last_name }}
+                    style={data.avatar_style}
+                    color={data.avatar_color}
+                    variant={data.avatar_variant}
+                    hashvatarMode={data.hashvatar_mode}
+                    hashvatarAnimated={data.hashvatar_animated}
+                    hashvatarTones={data.hashvatar_tones}
+                    onChange={(next) => setData((previous) => ({ ...previous, ...next }))}
+                />
+            </SectionCard>
 
-                <p className="mt-1 text-sm text-gray-600">
-                    تحديث معلومات الحساب والبريد الإلكتروني.
-                </p>
-            </header>
-
-            <form onSubmit={submit} className="mt-6">
-                <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
-                    <div className="lg:col-span-2">
-                        <AvatarPicker
-                            user={{
-                                name: data.name,
-                                last_name: data.last_name,
-                            }}
-                            style={data.avatar_style}
-                            color={data.avatar_color}
-                            variant={data.avatar_variant}
-                            hashvatarMode={data.hashvatar_mode}
-                            hashvatarAnimated={data.hashvatar_animated}
-                            hashvatarTones={data.hashvatar_tones}
-                            onChange={(next) => {
-                                Object.entries(next).forEach(([k, v]) =>
-                                    setData(k as keyof typeof data, v as never),
-                                );
-                            }}
+            <SectionCard title="المعلومات الشخصية" description="معلومات الحساب والبريد الإلكتروني.">
+                <div className="grid gap-5 sm:grid-cols-2">
+                    <Field label="الاسم" htmlFor="name" error={errors.name}>
+                        <Input
+                            id="name"
+                            value={data.name}
+                            onChange={(event) => setData("name", event.target.value)}
+                            required
+                            autoComplete="given-name"
+                            aria-invalid={!!errors.name}
                         />
-                    </div>
-
-                    <div className="space-y-5 lg:col-span-3">
-                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                            <div>
-                                <InputLabel htmlFor="name" value="الاسم" />
-                                <TextInput
-                                    id="name"
-                                    className="mt-1 block w-full"
-                                    value={data.name}
-                                    onChange={(e) =>
-                                        setData("name", e.target.value)
-                                    }
-                                    required
-                                    isFocused
-                                    autoComplete="name"
-                                />
-                                <InputError
-                                    className="mt-2"
-                                    message={errors.name}
-                                />
-                            </div>
-                            <div>
-                                <InputLabel htmlFor="last_name" value="اللقب" />
-                                <TextInput
-                                    id="last_name"
-                                    className="mt-1 block w-full"
-                                    value={data.last_name}
-                                    onChange={(e) =>
-                                        setData("last_name", e.target.value)
-                                    }
-                                    required
-                                    autoComplete="last_name"
-                                />
-                                <InputError
-                                    className="mt-2"
-                                    message={errors.last_name}
-                                />
-                            </div>
-                        </div>
-
-                        <div>
-                            <InputLabel htmlFor="phone" value="رقم الهاتف" />
-                            <TextInput
-                                id="phone"
-                                type="tel"
-                                inputMode="tel"
-                                placeholder="0555123456"
-                                className="mt-1 block w-full text-right"
-                                value={data.phone}
-                                onChange={(e) =>
-                                    setData("phone", e.target.value)
-                                }
-                                required
-                                autoComplete="tel"
-                            />
-                            <InputError
-                                className="mt-2"
-                                message={errors.phone}
-                            />
-                        </div>
-
-                        <div>
-                            <InputLabel
-                                htmlFor="email"
-                                value="البريد الإلكتروني"
-                            />
-                            <TextInput
-                                id="email"
-                                type="email"
-                                className="mt-1 block w-full text-right"
-                                value={data.email}
-                                onChange={(e) =>
-                                    setData("email", e.target.value)
-                                }
-                                required
-                                autoComplete="username"
-                            />
-                            <InputError
-                                className="mt-2"
-                                message={errors.email}
-                            />
-                        </div>
-
-                        {mustVerifyEmail && user.email_verified_at === null && (
-                            <div>
-                                <p className="text-sm mt-2 text-gray-800">
-                                    Your email address is unverified.
-                                    <Link
-                                        href={route("verification.send")}
-                                        method="post"
-                                        as="button"
-                                        className="underline text-sm text-gray-600 hover:text-gray-900 rounded-md focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
-                                    >
-                                        Click here to re-send the verification
-                                        email.
-                                    </Link>
-                                </p>
-
-                                {status === "verification-link-sent" && (
-                                    <div className="mt-2 font-medium text-sm text-green-600">
-                                        A new verification link has been sent
-                                        to your email address.
-                                    </div>
-                                )}
-                            </div>
-                        )}
-
-                        <div className="flex items-center gap-4 pt-2">
-                            <PrimaryButton disabled={processing}>
-                                حفظ
-                            </PrimaryButton>
-
-                            <Transition
-                                show={recentlySuccessful}
-                                enter="transition ease-in-out"
-                                enterFrom="opacity-0"
-                                leave="transition ease-in-out"
-                                leaveTo="opacity-0"
-                            >
-                                <p className="text-sm text-gray-600">
-                                    تم الحفظ بنجاح.
-                                </p>
-                            </Transition>
-                        </div>
-                    </div>
+                    </Field>
+                    <Field label="اللقب" htmlFor="last_name" error={errors.last_name}>
+                        <Input
+                            id="last_name"
+                            value={data.last_name}
+                            onChange={(event) => setData("last_name", event.target.value)}
+                            required
+                            autoComplete="family-name"
+                            aria-invalid={!!errors.last_name}
+                        />
+                    </Field>
+                    <Field label="رقم الهاتف" htmlFor="phone" error={errors.phone}>
+                        <Input
+                            id="phone"
+                            type="tel"
+                            inputMode="tel"
+                            dir="ltr"
+                            className="text-end"
+                            placeholder="0555123456"
+                            value={data.phone}
+                            onChange={(event) => setData("phone", event.target.value)}
+                            required
+                            autoComplete="tel"
+                            aria-invalid={!!errors.phone}
+                        />
+                    </Field>
+                    <Field label="البريد الإلكتروني" htmlFor="email" error={errors.email}>
+                        <Input
+                            id="email"
+                            type="email"
+                            dir="ltr"
+                            className="text-end"
+                            value={data.email}
+                            onChange={(event) => setData("email", event.target.value)}
+                            required
+                            autoComplete="username"
+                            aria-invalid={!!errors.email}
+                        />
+                    </Field>
                 </div>
-            </form>
-        </section>
+
+                {mustVerifyEmail && user.email_verified_at === null && (
+                    <Banner
+                        tone="warning"
+                        title="بريدك الإلكتروني غير مؤكَّد"
+                        action={
+                            <Button variant="outline" size="sm" asChild>
+                                <Link href={route("verification.send")} method="post" as="button" type="button">
+                                    إعادة إرسال رابط التأكيد
+                                </Link>
+                            </Button>
+                        }
+                    >
+                        {status === "verification-link-sent" && "أُرسل رابط تأكيد جديد إلى بريدك الإلكتروني."}
+                    </Banner>
+                )}
+
+                <div className="flex items-center gap-3">
+                    <Button disabled={processing}>حفظ</Button>
+                    <span role="status" className="text-body-sm text-success-fg">
+                        {recentlySuccessful && "تم الحفظ بنجاح."}
+                    </span>
+                </div>
+            </SectionCard>
+        </form>
     );
 }

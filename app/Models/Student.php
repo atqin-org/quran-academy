@@ -532,6 +532,33 @@ class Student extends Model
     }
 
     /**
+     * The latest sessions with a recorded status, newest first.
+     *
+     * @return array<int, array{id: int, session_id: int, date: string|null, status: string, reason: string|null, hizb_number: int|null, thoman_number: int|null, rating: string|null}>
+     */
+    public function recentSessions(int $limit = 5): array
+    {
+        return $this->attendances()
+            ->whereHas('session')
+            ->with(['session', 'hizb', 'thoman'])
+            ->orderByDesc(ProgramSession::query()->select('session_date')->whereColumn('program_sessions.id', 'attendances.session_id'))
+            ->orderByDesc('id')
+            ->limit($limit)
+            ->get()
+            ->map(fn (Attendance $attendance): array => [
+                'id' => $attendance->id,
+                'session_id' => $attendance->session_id,
+                'date' => $attendance->session->session_date?->format('Y-m-d'),
+                'status' => $attendance->status,
+                'reason' => $attendance->excusedReason,
+                'hizb_number' => $attendance->hizb?->number,
+                'thoman_number' => $attendance->thoman?->number,
+                'rating' => $attendance->memorization_rating,
+            ])
+            ->all();
+    }
+
+    /**
      * Get hizbs ordered by student's memorization direction
      *
      * @return Collection

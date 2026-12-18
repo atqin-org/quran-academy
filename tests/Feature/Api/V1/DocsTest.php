@@ -30,6 +30,13 @@ it('serves the openapi document to admins', function () {
         '/sessions/{session}/attendances/{student}/memorization',
         '/sessions/{session}/students/{student}/repetitions',
         '/students/{student}',
+        '/students/{student}/payments',
+        '/payments/balances',
+        '/student-options',
+        '/groups',
+        '/notifications',
+        '/notifications/read-all',
+        '/notifications/{notification}/read',
     ])->and($response->json('components.securitySchemes'))->not->toBeEmpty();
 });
 
@@ -46,7 +53,7 @@ it('orders the endpoint groups for the mobile flow', function () {
     $spec = $this->actingAs(User::factory()->create(['role' => 'admin']))->get('/docs/api.json')->json();
 
     expect(array_column($spec['tags'], 'name'))->toBe([
-        'Server', 'Auth', 'Reference data', 'Sessions', 'Attendance', 'Students', 'Statistics', 'Notifications',
+        'Server', 'Auth', 'Reference data', 'Sessions', 'Attendance', 'Students', 'Statistics', 'Notifications', 'Payments',
     ])->and($spec['info']['description'])->toContain('password_change_required');
 });
 

@@ -1,0 +1,32 @@
+name: Mobile
+
+on:
+  push:
+    branches: [ "main" ]
+    paths: [ "mobile/**", ".github/workflows/mobile.yml" ]
+  pull_request:
+    branches: [ "main" ]
+    paths: [ "mobile/**", ".github/workflows/mobile.yml" ]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-node@v4
+      with:
+        node-version: lts/*
+        cache: npm
+        cache-dependency-path: mobile/package-lock.json
+    - name: Install dependencies
+      run: npm ci
+    - name: Typecheck
+      run: npm run typecheck
+    - name: Lint
+      run: npm run lint

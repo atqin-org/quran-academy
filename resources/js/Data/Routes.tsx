@@ -1,157 +1,41 @@
 import {
-    Backpack,
     Bell,
-    ChartPie,
+    Building2,
+    ChartColumn,
     DatabaseBackup,
-    House,
-    LibraryBig,
-    LogOut,
-    Network,
-    NotebookPen,
-    Presentation,
+    GraduationCap,
+    Layers,
     ScrollText,
     Send,
     User,
     Users,
+    type LucideIcon,
 } from "lucide-react";
 
-export const sidebarLinks = [
-    {
-        icon: <ChartPie />,
-        label: "الاحصائيات",
-        latin: "Statistics",
-        display: false,
-        crud: false,
-        visibleFor: ["admin"],
-        href: "/statistics",
-    },
-    {
-        icon: <LibraryBig />,
-        label: "المداومة",
-        latin: "Presence",
-        display: true,
-        crud: false,
-        visibleFor: ["admin", "moderator", "staff", "teacher"],
-        href: "/presence",
-    },
-    {
-        icon: <Backpack />,
-        label: "الطلاب",
-        latin: "Students",
-        display: false,
-        crud: true,
-        visibleFor: ["admin", "moderator", "staff", "teacher"],
-        href: "/students",
-    },
-    {
-        icon: <Network />,
-        label: "برنامج",
-        latin: "Program",
-        display: false,
-        crud: true,
-        visibleFor: ["admin", "moderator", "staff", "teacher"],
-        href: "/programs",
-    },
-    {
-        icon: <Presentation />,
-        label: "المعلمين",
-        latin: "Teachers",
-        display: true,
-        crud: true,
-        visibleFor: ["admin", "moderator", "staff", "teacher"],
-        href: "/dashboard/teachers",
-    },
-    {
-        icon: <NotebookPen />,
-        label: "المساعدين",
-        latin: "Assistants",
-        display: true,
-        crud: true,
-        visibleFor: ["admin", "moderator", "staff", "teacher"],
-        href: "/dashboard/assistants",
-    },
-    {
-        icon: <House />,
-        label: "النوادي",
-        latin: "Clubs",
-        display: false,
-        crud: true,
-        visibleFor: ["admin"],
-        href: "/clubs",
-    },
-    {
-        icon: <Users />,
-        label: "موارد بشرية",
-        latin: "HR",
-        display: false,
-        crud: true,
-        visibleFor: ["admin"],
-        href: "/personnels",
-    },
+interface NavLink {
+    icon: LucideIcon;
+    label: string;
+    href: string;
+    /** Roles that see the link. */
+    visibleFor: string[];
+}
+
+const EVERYONE = ["admin", "moderator", "staff", "teacher"];
+const ADMIN = ["admin"];
+
+export const sidebarLinks: NavLink[] = [
+    { icon: ChartColumn, label: "الإحصائيات", href: "/statistics", visibleFor: ADMIN },
+    { icon: GraduationCap, label: "الطلاب", href: "/students", visibleFor: EVERYONE },
+    { icon: Layers, label: "البرامج", href: "/programs", visibleFor: EVERYONE },
+    { icon: Building2, label: "النوادي", href: "/clubs", visibleFor: ADMIN },
+    { icon: Users, label: "الموارد البشرية", href: "/personnels", visibleFor: ADMIN },
 ];
 
-// Profile menu items - shown in the profile dropdown at the bottom of sidebar
-export const profileMenuLinks = [
-    {
-        icon: <User className="h-4 w-4" />,
-        label: "الملف الشخصي",
-        latin: "Profile",
-        href: "/profile",
-        visibleFor: ["admin", "moderator", "staff", "teacher"],
-    },
-    {
-        icon: <ScrollText className="h-4 w-4" />,
-        label: "السجلّات",
-        latin: "Logs",
-        href: "/system/logs",
-        visibleFor: ["admin"],
-    },
-    {
-        icon: <DatabaseBackup className="h-4 w-4" />,
-        label: "نسخ احتياطي",
-        latin: "Backups",
-        href: "/system/backup",
-        visibleFor: ["admin"],
-    },
-    {
-        icon: <Bell className="h-4 w-4" />,
-        label: "أنواع التنبيهات",
-        latin: "Notification Types",
-        href: "/system/notification-types",
-        visibleFor: ["admin"],
-    },
-    {
-        icon: <Send className="h-4 w-4" />,
-        label: "دعوات الموظفين",
-        latin: "Personnel Invites",
-        href: "/settings/personnel-invite",
-        visibleFor: ["admin"],
-    },
-    {
-        icon: <LogOut className="h-4 w-4" />,
-        label: "تسجيل الخروج",
-        latin: "Logout",
-        href: "logout",
-        visibleFor: ["admin", "moderator", "staff", "teacher"],
-        isLogout: true,
-    },
-];
-
-export const breadcrumbLinks = [
-    {
-        label: "تسجيل",
-        action: "create",
-    },
-    {
-        label: "تعديل",
-        action: "edit",
-    },
-    {
-        label: "دفع",
-        action: "payment",
-    },
-    {
-        label: "عرض",
-        action: "",
-    },
+/** Shown in the account menu at the bottom of the sidebar. */
+export const profileMenuLinks: NavLink[] = [
+    { icon: User, label: "الملف الشخصي", href: "/profile", visibleFor: EVERYONE },
+    { icon: ScrollText, label: "السجلّات", href: "/system/logs", visibleFor: ADMIN },
+    { icon: DatabaseBackup, label: "نسخ احتياطي", href: "/system/backup", visibleFor: ADMIN },
+    { icon: Bell, label: "أنواع التنبيهات", href: "/system/notification-types", visibleFor: ADMIN },
+    { icon: Send, label: "دعوات الموظفين", href: "/settings/personnel-invite", visibleFor: ADMIN },
 ];
