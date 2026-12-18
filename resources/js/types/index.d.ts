@@ -88,6 +88,8 @@ export type PageProps<T extends Record<string, unknown> = Record<string, unknown
         unread: AppNotification[];
         unread_count: number;
     };
+    /** Yearly insurance fee in DZD charged for new payments. */
+    insuranceFee: number;
     version: {
         current: string | null;
         latest: string | null;

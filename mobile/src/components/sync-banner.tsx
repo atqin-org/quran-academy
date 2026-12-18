@@ -23,7 +23,7 @@ function changes(count: number): string {
 function describe(mutation: Mutation): string {
   switch (mutation.kind) {
     case 'status':
-      return `الحضور: ${STATUS_LABEL[mutation.status]}`;
+      return mutation.status === null ? 'إلغاء حالة الحضور' : `الحضور: ${STATUS_LABEL[mutation.status]}`;
     case 'memorization':
       return 'تسجيل الحفظ';
     case 'repetitions':

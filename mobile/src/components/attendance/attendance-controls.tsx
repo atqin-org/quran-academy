@@ -26,7 +26,7 @@ type StatusPickerProps = {
   onChange: (status: AttendanceStatus) => void;
 };
 
-/** The five statuses: icon and word each, colour only in the icon. */
+/** The five statuses: icon and word each, colour only in the icon. Tapping the chosen one again unpicks it. */
 export function StatusPicker({ studentId, value, disabled, onChange }: StatusPickerProps) {
   const theme = useTheme();
   const selection = useSelection();
@@ -38,7 +38,7 @@ export function StatusPicker({ studentId, value, disabled, onChange }: StatusPic
           <Pressable
             key={status}
             onPress={() => onChange(status)}
-            disabled={disabled || selected}
+            disabled={disabled}
             style={({ pressed }) => [
               styles.status,
               {
@@ -50,6 +50,7 @@ export function StatusPicker({ studentId, value, disabled, onChange }: StatusPic
             accessibilityRole="button"
             accessibilityState={{ selected, disabled }}
             accessibilityLabel={STATUS_LABEL[status]}
+            accessibilityHint={selected ? 'اضغط مرة أخرى للإلغاء' : undefined}
             testID={`status-${studentId}-${status}`}>
             <Icon name={STATUS_ICON[status]} size={20} color={selected ? selection.text : statusColor(theme, status).dot} />
             <Txt size={13} lh={18} color={selected ? selection.text : theme.fgSecondary} align="center" numberOfLines={1}>

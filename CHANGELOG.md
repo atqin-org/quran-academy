@@ -1,3 +1,10 @@
+## [0.1.14](https://github.com/atqin-org/quran-academy/compare/v0.1.13...v0.1.14) (2026-12-18)
+
+
+### Features
+
+* enhance dashboard widgets with accent colors and improve student payment handling ([e16131b](https://github.com/atqin-org/quran-academy/commit/e16131b5a6a918939ded0fc2da240c229f5a5556))
+
 ## [0.1.13](https://github.com/atqin-org/quran-academy/compare/v0.1.12...v0.1.13) (2026-12-18)
 
 

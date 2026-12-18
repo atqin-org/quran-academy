@@ -2,7 +2,7 @@ import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { hostOf } from '@/api/client';
-import { Avatar } from '@/components/ui/avatar';
+import { UserAvatar } from '@/components/ui/user-avatar';
 import { BottomSheet, SheetBody, SheetFooter, SheetHeader } from '@/components/ui/bottom-sheet';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
@@ -74,7 +74,7 @@ export function AccountRow({ account, active = false, onPress, testID }: Account
       accessibilityState={{ selected: active }}
       accessibilityLabel={`${name}، ${host}`}
       testID={testID}>
-      <Avatar name={name} tone={active ? 'neutral' : 'ink'} />
+      <UserAvatar user={account.user} tone={active ? 'neutral' : 'ink'} />
       <View style={styles.fill}>
         <Txt weight={600} numberOfLines={1}>
           {name}

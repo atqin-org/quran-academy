@@ -447,6 +447,7 @@ class ProgramSessionController extends Controller
                 'attendance' => 'required|array',
                 'attendance.*.student_id' => 'required|exists:students,id',
                 'attendance.*.status' => 'nullable|in:present,absent,excused,late_excused,kicked',
+                'attendance.*.clear' => 'nullable|boolean',
                 'attendance.*.hizb_id' => 'nullable|exists:ahzab,id',
                 'attendance.*.thoman_id' => 'nullable|exists:athman,id',
                 'attendance.*.reason' => 'nullable|string|max:255',
@@ -455,7 +456,20 @@ class ProgramSessionController extends Controller
             ]);
 
             $savedCount = 0;
+            $clearedCount = 0;
             foreach ($request->attendance as $record) {
+                // A status picked by mistake and unpicked again: remove what was saved for the student.
+                if (empty($record['status']) && ! empty($record['clear'])) {
+                    $student = Student::withTrashed()->findOrFail($record['student_id']);
+                    $this->ensureOnRoster($session, $student);
+
+                    if ((new RecordAttendanceAction)->clear($session, $student)) {
+                        $clearedCount++;
+                    }
+
+                    continue;
+                }
+
                 // Skip records without a status
                 if (empty($record['status'])) {
                     continue;
@@ -489,12 +503,15 @@ class ProgramSessionController extends Controller
                     'session_id' => $session->id,
                     'session_date' => $session->session_date?->format('Y-m-d'),
                     'records_saved' => $savedCount,
+                    'records_cleared' => $clearedCount,
                 ])
                 ->log("تم تسجيل حضور {$savedCount} طالب");
 
             return redirect()
                 ->back()
                 ->with('success', "تم حفظ الحضور بنجاح ({$savedCount} سجل)");
+        } catch (ValidationException $e) {
+            return redirect()->back()->with('error', collect($e->errors())->flatten()->first());
         } catch (\Throwable $e) {
             Log::error('Bulk attendance recording failed', [
                 'error' => $e->getMessage(),

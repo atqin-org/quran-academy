@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { Icon, type IconName } from '@/components/ui/icon';
 import { Txt } from '@/components/ui/txt';
 import { radius } from '@/theme/tokens';
+import { toneColor, type Tone } from '@/theme/tone';
 import { useTheme } from '@/theme/use-theme';
 
 type CountTile = { label: string; value: number | string; color?: string };
@@ -26,13 +27,16 @@ export function CountTiles({ items }: { items: CountTile[] }) {
   );
 }
 
-/** White card with an icon and one large figure. */
-export function MetricCard({ icon, value, label }: { icon: IconName; value: string; label: string }) {
+type MetricCardProps = { icon: IconName; value: string; label: string; tone?: Tone };
+
+/** White card with an icon on a soft coloured chip and one large figure. */
+export function MetricCard({ icon, value, label, tone = 'neutral' }: MetricCardProps) {
   const theme = useTheme();
+  const tint = toneColor(theme, tone);
   return (
     <View style={[styles.metric, { backgroundColor: theme.background, borderColor: theme.border }]}>
-      <View style={[styles.metricIcon, { backgroundColor: theme.subtle }]}>
-        <Icon name={icon} size={18} color={theme.fgSecondary} />
+      <View style={[styles.metricIcon, { backgroundColor: tone === 'neutral' ? theme.subtle : tint.soft }]}>
+        <Icon name={icon} size={18} color={tint.text} />
       </View>
       <Txt variant="numLg" size={26}>
         {value}

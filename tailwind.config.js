@@ -92,13 +92,15 @@ export default {
                     foreground: token("toast-foreground"),
                     muted: token("toast-muted"),
                 },
-                // DEFAULT is the dot or icon, `fg` is text.
+                // DEFAULT is the dot or icon, `fg` is text, `soft` a tinted surface behind an icon.
+                ...Object.fromEntries(
+                    ["success", "danger", "warning", "info"].map((name) => [
+                        name,
+                        { DEFAULT: token(name), fg: token(`${name}-fg`), soft: token(`${name}-soft`) },
+                    ])
+                ),
                 ...Object.fromEntries(
                     [
-                        "success",
-                        "danger",
-                        "warning",
-                        "info",
                         "present",
                         "absent",
                         "excused",

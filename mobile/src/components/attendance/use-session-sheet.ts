@@ -41,14 +41,26 @@ export function useSessionSheet(account: Account | null, api: Api | null, sessio
   });
 
   /** Statuses are queued and shown at once; they are sent immediately when the server is reachable. */
-  const saveStatus = (student: ApiSessionStudent, status: AttendanceStatus, reason: string | null) =>
+  const saveStatus = (student: ApiSessionStudent, status: AttendanceStatus | null, reason: string | null) =>
     syncStore.enqueue({ ...target(student), kind: 'status', status, reason });
 
   const setStatus = (student: ApiSessionStudent, status: AttendanceStatus) => {
     const before = student.attendance;
+    // A second tap on the chosen status unpicks it, for a tap made by mistake.
+    if (before?.status === status) {
+      if (before.memorization_rating || student.repetitions.length > 0) {
+        toast({ text: 'لا يمكن إلغاء الحالة بعد تسجيل الحفظ أو التكرار', tone: 'danger' });
+        return;
+      }
+      saveStatus(student, null, null);
+      toast({
+        text: `أُلغيت الحالة · ${studentName(student)}`,
+        onUndo: () => saveStatus(student, before.status, before.reason),
+      });
+      return;
+    }
     saveStatus(student, status, null);
     if (before) {
-      // The server can change a status but not remove one, so undo only goes back to an earlier status.
       toast({
         text: `تم الحفظ · ${studentName(student)}`,
         onUndo: () => saveStatus(student, before.status, before.reason),

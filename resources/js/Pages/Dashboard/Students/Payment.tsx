@@ -52,7 +52,6 @@ interface PaymentPageProps extends PageProps {
     sessionsPerMonth: number;
 }
 
-const INSURANCE_FEE = 200;
 const PER_PAGE = 5;
 
 const TYPE_LABEL: Record<string, string> = { sub: "اشتراك", ins: "تأمين سنوي" };
@@ -96,7 +95,7 @@ function insuranceWindow(expiresAt: string | null): { open: boolean; until: Date
     return { open, until };
 }
 
-export default function PaymentPage({ auth, student, payments, sessionsPerMonth }: PaymentPageProps) {
+export default function PaymentPage({ auth, student, payments, sessionsPerMonth, insuranceFee }: PaymentPageProps) {
     const exempt = Number(student.subscription) === 0;
     const insurance = useMemo(() => insuranceWindow(student.insurance_expire_at), [student.insurance_expire_at]);
     const startAt = payments[0]?.end_at ?? new Date().toISOString();
@@ -126,7 +125,7 @@ export default function PaymentPage({ auth, student, payments, sessionsPerMonth 
         student_id: student.id,
         user_id: auth.user.id,
         type: (exempt ? "ins" : "sub") as PaymentType,
-        value: exempt ? INSURANCE_FEE : 0,
+        value: exempt ? insuranceFee : 0,
         status: "in_time",
         expect: exempt ? expectInsurance() : expectSubscription(0),
     });
@@ -137,7 +136,7 @@ export default function PaymentPage({ auth, student, payments, sessionsPerMonth 
         setData({
             ...data,
             type,
-            value: type === "ins" ? INSURANCE_FEE : 0,
+            value: type === "ins" ? insuranceFee : 0,
             expect: type === "ins" ? expectInsurance() : expectSubscription(0),
         });
 
@@ -275,7 +274,7 @@ export default function PaymentPage({ auth, student, payments, sessionsPerMonth 
                                         </Banner>
                                     )}
                                     <Field label="المبلغ" htmlFor="insurance" hint="مبلغ التأمين ثابت.">
-                                        <Input id="insurance" value={money(INSURANCE_FEE)} disabled />
+                                        <Input id="insurance" value={money(insuranceFee)} disabled />
                                     </Field>
                                     <DetailList className="rounded-lg bg-subtle p-4">
                                         <DetailRow label="ساري حتى">{shortDate(insurance.until)}</DetailRow>
@@ -289,7 +288,7 @@ export default function PaymentPage({ auth, student, payments, sessionsPerMonth 
                                         ) : (
                                             <ShieldCheck className="h-4 w-4" />
                                         )}
-                                        تأكيد دفع التأمين · {money(INSURANCE_FEE)}
+                                        تأكيد دفع التأمين · {money(insuranceFee)}
                                     </Button>
                                 </>
                             )}

@@ -94,7 +94,7 @@ it('records the insurance at its fixed amount until the next october 31', functi
         ->assertJsonPath('data.insurance.renewal_open', false)
         ->assertJsonPath('data.credits.remaining', 2);
 
-    $this->assertDatabaseHas('payments', ['student_id' => $this->student->id, 'type' => 'ins', 'value' => 200]);
+    $this->assertDatabaseHas('payments', ['student_id' => $this->student->id, 'type' => 'ins', 'value' => 300]);
 });
 
 it('refuses the insurance before its last month', function () {

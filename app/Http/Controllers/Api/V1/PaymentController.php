@@ -184,7 +184,7 @@ class PaymentController extends Controller
              */
             'next_start_at' => RecordPaymentAction::nextStartDate($student)->format('Y-m-d'),
             'insurance' => [
-                /** @example 200 */
+                /** @example 300 */
                 'value' => RecordPaymentAction::INSURANCE_VALUE,
                 /** @example 2026-10-31 */
                 'expires_at' => $date($student->insurance_expire_at),

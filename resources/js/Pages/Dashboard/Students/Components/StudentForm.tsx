@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { usePage } from "@inertiajs/react";
 import axios from "axios";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
@@ -13,6 +14,8 @@ import { Input } from "@/Components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/Components/ui/select";
 import { Switch } from "@/Components/ui/switch";
 import { FormSchema } from "@/Data/Zod/Students";
+import { money } from "@/lib/domain";
+import type { PageProps } from "@/types";
 import { TStudentForm } from "../Types/Student";
 import { categoryLabel } from "./DataTable";
 
@@ -63,6 +66,7 @@ export default function StudentForm({
     mode,
     onSubmit,
 }: StudentFormProps) {
+    const { insuranceFee } = usePage<PageProps>().props;
     const [groups, setGroups] = useState<Group[]>([]);
     const form = useForm<any>({ resolver: zodResolver(FormSchema), defaultValues: data });
 
@@ -296,7 +300,7 @@ export default function StudentForm({
                     {mode === "create" && (
                         <Field label="التأمين" htmlFor="insurance" error={errorOf("insurance")}>
                             <label className="flex h-11 cursor-pointer items-center justify-between gap-3 rounded-lg border px-3 text-sm">
-                                دُفع · 200 د.ج سنويًا
+                                دُفع · {money(insuranceFee)} سنويًا
                                 <Switch
                                     id="insurance"
                                     checked={data.insurance}

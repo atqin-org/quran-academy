@@ -5,6 +5,7 @@ namespace App\Actions\Attendance;
 use App\Models\Attendance;
 use App\Models\Hizb;
 use App\Models\ProgramSession;
+use App\Models\Repetition;
 use App\Models\Student;
 use App\Models\Thoman;
 use Illuminate\Support\Arr;
@@ -86,6 +87,51 @@ class RecordAttendanceAction
     }
 
     /**
+     * Undo a status recorded by mistake: the attendance row is removed and the
+     * credit it took is given back, as if the student had never been marked.
+     *
+     * Refused once memorization or repetition is recorded for the student in
+     * this session, so recitation is never left without a status.
+     *
+     * @return bool False when there was nothing to clear.
+     *
+     * @throws ValidationException
+     */
+    public function clear(ProgramSession $session, Student $student): bool
+    {
+        return DB::transaction(function () use ($session, $student) {
+            $attendance = $session->attendances()->where('student_id', $student->id)->first();
+
+            if (! $attendance) {
+                return false;
+            }
+
+            $hasRecitation = $attendance->memorization_rating !== null
+                || Repetition::query()->where('session_id', $session->id)->where('student_id', $student->id)->exists();
+
+            if ($hasRecitation) {
+                throw ValidationException::withMessages([
+                    'status' => 'لا يمكن إلغاء الحالة بعد تسجيل الحفظ أو التكرار. غيّر الحالة بدلًا من ذلك.',
+                ]);
+            }
+
+            $previousStatus = $attendance->status;
+            $attendance->delete();
+
+            $creditRefunded = $this->handleCreditDeduction($session, $student, null, $previousStatus);
+
+            Log::info('Attendance cleared', [
+                'session_id' => $session->id,
+                'student_id' => $student->id,
+                'previous_status' => $previousStatus,
+                'credit_refunded' => $creditRefunded,
+            ]);
+
+            return true;
+        });
+    }
+
+    /**
      * Record memorization (حفظ) on an existing attendance row without touching its status.
      *
      * @param  array{hizb_id?:int|null, thoman_id?:int|null, memorization_rating?:string|null, memorization_remark?:string|null}  $attributes
@@ -154,12 +200,12 @@ class RecordAttendanceAction
     }
 
     /**
-     * Handle credit deduction based on status change
+     * Handle credit deduction based on status change. A null new status means the record is being cleared.
      */
     private function handleCreditDeduction(
         ProgramSession $session,
         Student $student,
-        string $newStatus,
+        ?string $newStatus,
         ?string $previousStatus
     ): bool {
         // Skip if session is optional
@@ -169,7 +215,7 @@ class RecordAttendanceAction
 
         // Determine if we need to deduct or refund
         $wasDeducting = $previousStatus && in_array($previousStatus, self::CREDIT_DEDUCTING_STATUSES);
-        $shouldDeduct = in_array($newStatus, self::CREDIT_DEDUCTING_STATUSES);
+        $shouldDeduct = $newStatus !== null && in_array($newStatus, self::CREDIT_DEDUCTING_STATUSES);
 
         if ($shouldDeduct && ! $wasDeducting) {
             // New deducting status - deduct credit
