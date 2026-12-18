@@ -113,7 +113,7 @@ it('subscription payment adds session credits', function () {
     expect($student->sessions_credit)->toBe(21);
 });
 
-it('can create insurance payment with value forced to 200', function () {
+it('can create insurance payment with value forced to 300', function () {
     $user = User::factory()->create(['role' => 'admin']);
     $club = Club::factory()->create();
     $category = Category::factory()->create();
@@ -142,10 +142,10 @@ it('can create insurance payment with value forced to 200', function () {
 
     $response->assertRedirect(route('students.payment.show', $student));
 
-    // Value should be forced to 200 regardless of what was sent
+    // Value should be forced to 300 regardless of what was sent
     $this->assertDatabaseHas('payments', [
         'type' => 'ins',
-        'value' => 200,
+        'value' => 300,
         'student_id' => $student->id,
     ]);
 });

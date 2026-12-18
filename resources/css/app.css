@@ -128,6 +128,12 @@
         --info: var(--blue-600);
         --info-fg: var(--blue-700);
 
+        /* Soft tints: a decorative surface behind an icon or initials, never the only signal */
+        --success-soft: var(--green-100);
+        --danger-soft: var(--red-100);
+        --warning-soft: var(--orange-100);
+        --info-soft: var(--blue-100);
+
         /* Attendance, named after attendances.status */
         --present: var(--green-600);
         --present-fg: var(--green-700);
@@ -148,8 +154,8 @@
         --rating-not-memorized: var(--neutral-500);
 
         /* Progress bars */
-        --progress-hifdh: var(--neutral-900);
-        --progress-tikrar: var(--neutral-500);
+        --progress-hifdh: var(--green-600);
+        --progress-tikrar: var(--blue-600);
         --progress-track: var(--neutral-150);
 
         /* Toasts stay dark in both themes */
@@ -159,10 +165,10 @@
         --toast-muted: var(--neutral-300);
 
         /* Charts */
-        --chart-1: var(--neutral-900);
-        --chart-2: var(--neutral-500);
-        --chart-3: var(--green-600);
-        --chart-4: var(--orange-600);
+        --chart-1: var(--blue-600);
+        --chart-2: var(--green-600);
+        --chart-3: var(--orange-500);
+        --chart-4: var(--neutral-500);
         --chart-5: var(--red-600);
 
         /* shadcn names kept for existing components */
@@ -229,6 +235,12 @@
         --info: var(--blue-500);
         --info-fg: var(--blue-400);
 
+        /* Soft tints: a decorative surface behind an icon or initials, never the only signal */
+        --success-soft: var(--green-950);
+        --danger-soft: var(--red-950);
+        --warning-soft: var(--orange-950);
+        --info-soft: var(--blue-950);
+
         /* Attendance, named after attendances.status */
         --present: var(--green-500);
         --present-fg: var(--green-400);
@@ -249,8 +261,8 @@
         --rating-not-memorized: var(--neutral-400);
 
         /* Progress bars */
-        --progress-hifdh: var(--neutral-100);
-        --progress-tikrar: var(--neutral-400);
+        --progress-hifdh: var(--green-500);
+        --progress-tikrar: var(--blue-500);
         --progress-track: var(--neutral-800);
 
         /* Toasts stay dark in both themes */
@@ -260,10 +272,10 @@
         --toast-muted: var(--neutral-300);
 
         /* Charts */
-        --chart-1: var(--neutral-100);
-        --chart-2: var(--neutral-400);
-        --chart-3: var(--green-500);
-        --chart-4: var(--orange-500);
+        --chart-1: var(--blue-500);
+        --chart-2: var(--green-500);
+        --chart-3: var(--orange-400);
+        --chart-4: var(--neutral-400);
         --chart-5: var(--red-500);
 
         /* One step lighter than popovers, so hovered menu items stay visible */

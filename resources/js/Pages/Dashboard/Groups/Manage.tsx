@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Head, router } from "@inertiajs/react";
-import { Loader2, Merge, Plus, UsersRound } from "lucide-react";
+import { Layers, Loader2, Merge, Plus, UserRoundX, Users, UsersRound } from "lucide-react";
 import EmptyState from "@/Components/shared/EmptyState";
 import PageHeader from "@/Components/shared/PageHeader";
 import StatCard from "@/Components/shared/StatCard";
@@ -59,9 +59,9 @@ export default function Manage({ auth, club, category, groups, ungroupedStudents
             />
 
             <div className="grid grid-cols-3 gap-3">
-                <StatCard label="عدد الأفواج" value={groups.length} />
-                <StatCard label="إجمالي الطلاب" value={total} />
-                <StatCard label="بدون فوج" value={ungroupedStudents.length} />
+                <StatCard label="عدد الأفواج" value={groups.length} icon={Layers} accent="info" />
+                <StatCard label="إجمالي الطلاب" value={total} icon={Users} accent="success" />
+                <StatCard label="بدون فوج" value={ungroupedStudents.length} icon={UserRoundX} accent="warning" />
             </div>
 
             {groups.length === 0 && ungroupedStudents.length === 0 ? (

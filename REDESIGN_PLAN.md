@@ -161,6 +161,14 @@ Added after the first APK test (2026-12-18):
 - **Server version:** `GET /api/v1/server` now answers `api_version: 2`. The app refuses to sign in to a server below the version it needs, and shows "السيرفر يحتاج إلى تحديث" for an account saved on one. A mobile release that uses new endpoints must go out after the backend that has them.
 - A screen that fails to draw shows a message with a retry button instead of closing the app.
 
+Changes asked for by the owner on 2026-12-18. The first two change a rule on purpose:
+
+- **Insurance is 300 DZD** for new payments (`RecordPaymentAction::INSURANCE_VALUE`). Recorded payments keep their value.
+- **A status can be unpicked** on web and mobile by choosing it again. The record is removed and its session credit returned. It is refused once memorization or repetition is recorded for the student in that session.
+- **A little colour:** soft tints behind icons and initials, green and blue progress bars, coloured charts. See "Accents" in `CLAUDE.md`.
+- **Profile pictures on mobile:** the app draws the picture chosen on the website (initials, generated shape, gradient or dot pattern) with the same two libraries. Pictures are not animated in the app, and the gradient is a close copy, not pixel-identical.
+- The name next to the logo is gone from both side bars.
+
 Maestro: the four flows in `mobile/.maestro/` pass on the Android emulator in Expo Go, against a copy of the database. `common/dismiss-expo-popup.yaml` closes Expo's own screens (developer-menu introduction, developer menu, failed-to-load screen, warning and error toasts). It also answers "Wait" on Android's "isn't responding" dialog. It runs at the start of every flow and before each block of steps.
 
 Not checked: iOS, a physical tablet, push notifications, and a production build outside Expo Go.

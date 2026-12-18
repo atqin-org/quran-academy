@@ -13,6 +13,7 @@ export default function MostAbsentWidget({ statistics }: { statistics: Statistic
 
     return (
         <RankList
+            accent="danger"
             students={students.map((student) => ({
                 id: student.id,
                 name: student.name,

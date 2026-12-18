@@ -6,6 +6,7 @@ use App\Models\Club;
 use App\Models\Hizb;
 use App\Models\Program;
 use App\Models\ProgramSession;
+use App\Models\Repetition;
 use App\Models\Student;
 use App\Models\Thoman;
 use App\Models\User;
@@ -201,4 +202,73 @@ it('validates the memorization payload', function () {
     $this->putJson(memorizationUrl($this->session, $this->student), ['rating' => 'excellent'])
         ->assertUnprocessable()
         ->assertJsonValidationErrors(['hizb_id', 'rating']);
+});
+
+it('clears a status recorded by mistake and gives the credit back', function () {
+    $this->putJson(statusUrl($this->session, $this->student), ['status' => 'present'])
+        ->assertOk()
+        ->assertJsonPath('data.credits.remaining', 9);
+
+    $this->deleteJson(statusUrl($this->session, $this->student))
+        ->assertOk()
+        ->assertJsonPath('data.id', $this->student->id)
+        ->assertJsonPath('data.attendance', null)
+        ->assertJsonPath('data.credits.remaining', 10);
+
+    $this->assertDatabaseMissing('attendances', ['session_id' => $this->session->id, 'student_id' => $this->student->id]);
+});
+
+it('gives nothing back when the cleared status took no credit', function (array $session, string $status) {
+    $this->session->update($session);
+    $this->putJson(statusUrl($this->session, $this->student), ['status' => $status])->assertOk();
+
+    $this->deleteJson(statusUrl($this->session, $this->student))->assertOk();
+
+    expect($this->student->fresh()->sessions_credit)->toBe(10);
+})->with([
+    'excused absence' => [[], 'excused'],
+    'optional session' => [['is_optional' => true], 'present'],
+]);
+
+it('clears nothing for a student with no status', function () {
+    $this->deleteJson(statusUrl($this->session, $this->student))
+        ->assertOk()
+        ->assertJsonPath('data.attendance', null)
+        ->assertJsonPath('data.credits.remaining', 10);
+});
+
+it('refuses to clear a status once memorization is recorded', function () {
+    $this->putJson(statusUrl($this->session, $this->student), ['status' => 'present'])->assertOk();
+    $this->putJson(memorizationUrl($this->session, $this->student), [
+        'hizb_id' => Hizb::where('number', 49)->value('id'),
+        'rating' => 'great',
+    ])->assertOk();
+
+    $this->deleteJson(statusUrl($this->session, $this->student))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('status');
+
+    $this->assertDatabaseHas('attendances', ['session_id' => $this->session->id, 'student_id' => $this->student->id, 'status' => 'present']);
+    expect($this->student->fresh()->sessions_credit)->toBe(9);
+});
+
+it('refuses to clear a status once repetition is recorded', function () {
+    $this->putJson(statusUrl($this->session, $this->student), ['status' => 'present'])->assertOk();
+    Repetition::factory()->create([
+        'session_id' => $this->session->id,
+        'student_id' => $this->student->id,
+        'hizb_id' => Hizb::where('number', 55)->value('id'),
+        'tester_user_id' => $this->teacher->id,
+    ]);
+
+    $this->deleteJson(statusUrl($this->session, $this->student))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('status');
+});
+
+it('forbids clearing a status outside the user access scope', function () {
+    $outsider = User::factory()->create(['role' => 'teacher']);
+    Sanctum::actingAs($outsider);
+
+    $this->deleteJson(statusUrl($this->session, $this->student))->assertForbidden();
 });

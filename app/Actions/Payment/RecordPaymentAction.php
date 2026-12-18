@@ -10,7 +10,10 @@ use Carbon\Carbon;
 class RecordPaymentAction
 {
     /** The yearly insurance is a fixed amount. */
-    public const INSURANCE_VALUE = 200;
+    /**
+     * Yearly insurance fee in DZD, charged from now on. Payments already recorded keep the value they were saved with.
+     */
+    public const INSURANCE_VALUE = 300;
 
     /**
      * Record a payment and apply it to the student: a subscription extends the paid period and adds

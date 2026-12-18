@@ -1,7 +1,17 @@
 import { useState } from "react";
 import { Head, Link, router } from "@inertiajs/react";
 import { format, isValid, parse } from "date-fns";
-import { CalendarDays, CircleX, ClipboardList, History, MoreHorizontal, Pencil, Plus } from "lucide-react";
+import {
+    CalendarCheck,
+    CalendarClock,
+    CalendarDays,
+    CircleX,
+    ClipboardList,
+    History,
+    MoreHorizontal,
+    Pencil,
+    Plus,
+} from "lucide-react";
 import { toast } from "sonner";
 import ConfirmDialog from "@/Components/shared/ConfirmDialog";
 import DateTile from "@/Components/shared/DateTile";
@@ -90,10 +100,17 @@ export default function Show({ auth, program }: ShowProps) {
                         {program.start_date} إلى {program.end_date} · رقم {program.id}
                     </div>
                 </div>
-                <StatCard label="الحصص القادمة" value={program.future_sessions.length} />
-                <StatCard label="الحصص المكتملة" value={completed} />
+                <StatCard
+                    label="الحصص القادمة"
+                    value={program.future_sessions.length}
+                    icon={CalendarClock}
+                    accent="info"
+                />
+                <StatCard label="الحصص المكتملة" value={completed} icon={CalendarCheck} accent="success" />
                 <StatCard
                     label="الحصص الإجمالي"
+                    icon={CalendarDays}
+                    accent="warning"
                     value={program.future_sessions.length + program.old_sessions.length}
                     className="col-span-2 sm:col-span-1"
                 />

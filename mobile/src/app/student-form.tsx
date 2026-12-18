@@ -415,7 +415,9 @@ function StudentForm({ options, student }: StudentFormProps) {
           <CheckMark on={draft.insurance}>
             <Icon name="check" size={14} color={theme.inverseForeground} strokeWidth={3} />
           </CheckMark>
-          <Txt weight={500}>{`دُفع التأمين السنوي · ${money(200)}`}</Txt>
+          <Txt weight={500}>
+            {options.insurance_fee ? `دُفع التأمين السنوي · ${money(options.insurance_fee)}` : 'دُفع التأمين السنوي'}
+          </Txt>
         </Pressable>
       )}
       <Banner icon="fileText" title="الوثائق تُرفع من الموقع" text="شهادة الميلاد والصورة الشخصية تُضاف من ملف الطالب في الموقع." />

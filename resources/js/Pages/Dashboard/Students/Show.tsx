@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Head, Link, router } from "@inertiajs/react";
 import { format, parseISO } from "date-fns";
 import { arDZ } from "date-fns/locale";
-import { CalendarX2, ChartLine, Pencil, Phone, Plus } from "lucide-react";
+import { CalendarDays, CalendarX2, ChartLine, Check, Pencil, Percent, Phone, Plus, ShieldCheck, X } from "lucide-react";
 import { CartesianGrid, Cell, Line, LineChart, Pie, PieChart, XAxis, YAxis } from "recharts";
 import BalanceCard from "@/Components/shared/BalanceCard";
 import Banner from "@/Components/shared/Banner";
@@ -184,11 +184,17 @@ export default function Show({
             </div>
 
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-                <StatCard label="الحصص" value={attendanceStats.total} />
-                <StatCard label="حاضر" value={attendanceStats.present} />
-                <StatCard label="معذور" value={attendanceStats.excused} />
-                <StatCard label="غائب" value={attendanceStats.absent} />
-                <StatCard label="نسبة الحضور" value={`${attendanceStats.rate}%`} className="col-span-2 lg:col-span-1" />
+                <StatCard label="الحصص" value={attendanceStats.total} icon={CalendarDays} accent="info" />
+                <StatCard label="حاضر" value={attendanceStats.present} icon={Check} accent="success" />
+                <StatCard label="معذور" value={attendanceStats.excused} icon={ShieldCheck} accent="warning" />
+                <StatCard label="غائب" value={attendanceStats.absent} icon={X} accent="danger" />
+                <StatCard
+                    label="نسبة الحضور"
+                    value={`${attendanceStats.rate}%`}
+                    icon={Percent}
+                    accent="info"
+                    className="col-span-2 lg:col-span-1"
+                />
             </div>
 
             <div className="grid items-start gap-4 lg:grid-cols-2">

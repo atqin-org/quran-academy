@@ -22,6 +22,7 @@ export default function PersonnelWidget({ statistics }: { statistics: Statistics
                         key={item.role}
                         className="gap-0 px-3 py-2"
                         icon={ROLE_ICON[item.role] ?? Users}
+                        accent="info"
                         label={roleLabel(item.role)}
                         value={item.count}
                     />

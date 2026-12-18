@@ -149,6 +149,19 @@ export default function Attendance({
     const change = (student: Student, next: Partial<Draft>) =>
         setChanges((current) => ({ ...current, [student.id]: { ...draftOf(student), ...next } }));
 
+    /** A second click on the chosen status unpicks it, unless recitation already depends on it. */
+    const changeStatus = (student: Student, status: AttendanceStatus | null) => {
+        if (status !== null) {
+            change(student, { status });
+            return;
+        }
+        if (student.memorization_rating || (student.repetitions ?? []).length > 0) {
+            toast.error("لا يمكن إلغاء الحالة بعد تسجيل الحفظ أو التكرار. غيّر الحالة بدلًا من ذلك.");
+            return;
+        }
+        change(student, { status: null, reason: "" });
+    };
+
     const saveAll = () => {
         router.post(
             route("sessions.recordAttendanceBulk", session.id),
@@ -158,6 +171,7 @@ export default function Attendance({
                     return {
                         student_id: student.id,
                         status: status ?? "",
+                        clear: status === null && student.attendance_status !== null,
                         hizb_id: student.hizb_id || null,
                         thoman_id: student.thoman_id || null,
                         reason: reason || null,
@@ -340,7 +354,7 @@ export default function Attendance({
                                             <AttendancePicker
                                                 label={`حالة ${name}`}
                                                 value={draft.status}
-                                                onValueChange={(status) => change(student, { status })}
+                                                onValueChange={(status) => changeStatus(student, status)}
                                             />
                                         </TableCell>
                                         <TableCell className="w-full min-w-80">

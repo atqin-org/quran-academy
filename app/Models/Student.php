@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Actions\Payment\RecordPaymentAction;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -240,7 +241,7 @@ class Student extends Model
         if ($attributes['insurance']) {
             $paymentInsurance = new Payment([
                 'type' => 'ins',
-                'value' => 200,
+                'value' => RecordPaymentAction::INSURANCE_VALUE,
                 'start_at' => now(),
                 'end_at' => $nextOctober31,
                 'user_id' => Auth::id(),

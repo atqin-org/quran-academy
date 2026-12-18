@@ -4,10 +4,10 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import type { ApiNotifications } from '@/api/types';
 import { AccountSheet } from '@/components/sheets/account-sheet';
-import { Avatar } from '@/components/ui/avatar';
+import { UserAvatar } from '@/components/ui/user-avatar';
 import { IconButton } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
-import { fullName, useAuth } from '@/store/auth-store';
+import { useAuth } from '@/store/auth-store';
 import { useCached } from '@/sync/hooks';
 import { cacheKey } from '@/sync/store';
 import { radius } from '@/theme/tokens';
@@ -30,7 +30,7 @@ export function AccountChip() {
         accessibilityRole="button"
         accessibilityLabel="إدارة الحسابات"
         testID="account-chip">
-        <Avatar name={fullName(account.user)} size="sm" tone="ink" />
+        <UserAvatar user={account.user} size="sm" tone="ink" />
         <Icon name="chevronDown" size={16} color={theme.fgMuted} />
       </Pressable>
       <AccountSheet visible={open} onClose={() => setOpen(false)} />

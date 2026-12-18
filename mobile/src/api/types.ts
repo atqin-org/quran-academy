@@ -28,6 +28,15 @@ export type ApiUser = {
   role: UserRole;
   must_change_password: boolean;
   clubs: Named[];
+  /** The profile picture chosen on the website. Missing on accounts saved by an older version of the app. */
+  avatar?: {
+    style: 'initials' | 'boring' | 'hashvatar';
+    /** `#rrggbb` behind the initials, or null for the default grey. */
+    color: string | null;
+    variant: 'beam' | 'marble' | 'pixel' | 'sunset' | 'ring' | 'bauhaus' | null;
+    mode: 'gradient' | 'dither' | null;
+    tones: string | null;
+  };
 };
 
 export type ApiProgram = Named & {
@@ -200,6 +209,8 @@ export type ApiStudentOptions = {
   /** `category_ids` is null when every category of the club is allowed. */
   clubs: (Named & { category_ids: number[] | null })[];
   categories: (Named & { gender: 'male' | 'female' | null })[];
+  /** Yearly insurance fee in DZD. */
+  insurance_fee: number;
 };
 
 export type ApiGroup = Named & { students_count: number };

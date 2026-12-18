@@ -6,19 +6,32 @@ import type { Theme } from './tokens';
 /** The meaning a small coloured signal carries. Always shown with a word or an icon. */
 export type Tone = 'neutral' | 'success' | 'danger' | 'warning' | 'info';
 
-export function toneColor(theme: Theme, tone: Tone): { text: string; dot: string } {
+/** `soft` is a tinted surface for an icon chip or initials: decoration, never the only signal. */
+export function toneColor(theme: Theme, tone: Tone): { text: string; dot: string; soft: string } {
   switch (tone) {
     case 'success':
-      return { text: theme.successFg, dot: theme.success };
+      return { text: theme.successFg, dot: theme.success, soft: theme.successSoft };
     case 'danger':
-      return { text: theme.dangerFg, dot: theme.danger };
+      return { text: theme.dangerFg, dot: theme.danger, soft: theme.dangerSoft };
     case 'warning':
-      return { text: theme.warningFg, dot: theme.warning };
+      return { text: theme.warningFg, dot: theme.warning, soft: theme.warningSoft };
     case 'info':
-      return { text: theme.infoFg, dot: theme.info };
+      return { text: theme.infoFg, dot: theme.info, soft: theme.infoSoft };
     case 'neutral':
-      return { text: theme.fgSecondary, dot: theme.fgSubtle };
+      return { text: theme.fgSecondary, dot: theme.fgSubtle, soft: theme.subtleStrong };
   }
+}
+
+const NAME_TONES: Tone[] = ['info', 'success', 'warning', 'neutral'];
+
+/**
+ * The same soft colour for the same name every time, so a person is easy to spot in a list.
+ * Never red. Uses the website's formula (`nameTint` in `lib/domain.ts`), so the colours agree.
+ */
+export function nameTone(name: string): Tone {
+  let sum = 0;
+  for (const letter of name.trim()) sum = (sum * 31 + letter.codePointAt(0)!) % 9973;
+  return NAME_TONES[sum % NAME_TONES.length];
 }
 
 export const STATUS_ICON: Record<AttendanceStatus, IconName> = {

@@ -41,10 +41,7 @@ export default function Sidebar({ auth, isCollapsed = false, toggleSidebar, mobi
             <div className={cn("flex items-center gap-3 p-4", collapsed && "flex-col")}>
                 <ApplicationLogo className="h-10 w-auto shrink-0" />
                 {!collapsed && (
-                    <div className="min-w-0 flex-1">
-                        <div className="font-display text-h5 font-bold">أثر</div>
-                        <div className="truncate text-body-xs text-fg-muted">نظام النوادي القرآنية</div>
-                    </div>
+                    <div className="min-w-0 flex-1 truncate text-body-sm text-fg-muted">نظام النوادي القرآنية</div>
                 )}
                 {!mobile && (
                     <Button
