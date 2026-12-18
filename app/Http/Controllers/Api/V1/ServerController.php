@@ -27,11 +27,13 @@ class ServerController extends Controller
              */
             'name' => (string) config('app.name'),
             /**
-             * Major API version served under `/api/v1`. The app should refuse servers with a higher version.
+             * Version of the API served under `/api/v1`. It goes up when endpoints or fields are added;
+             * the mobile app refuses a server whose version is lower than the one it was built for.
+             * Version 2 added notifications, payments, and creating and editing students.
              *
-             * @example 1
+             * @example 2
              */
-            'api_version' => 1,
+            'api_version' => 2,
             /**
              * IANA timezone that all session dates and times are expressed in.
              *

@@ -2,13 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Student\CreateStudentAction;
+use App\Actions\Student\UpdateStudentAction;
 use App\Exports\StudentsExport;
-use App\Helpers\ArabicNormalizer;
 use App\Http\Requests\MergeAndForceDeleteRequest;
 use App\Http\Resources\ActivityLogResource;
 use App\Models\Category;
 use App\Models\Club;
-use App\Models\Guardian;
+use App\Models\ClubCategorySession;
 use App\Models\Payment;
 use App\Models\Student;
 use App\Rules\FileOrString;
@@ -191,7 +192,7 @@ class StudentResourceController extends Controller
     /**
      * Store a newly created resource in storage.
      */
-    public function store(Request $request)
+    public function store(Request $request, CreateStudentAction $createStudent)
     {
         $request->merge(['birthdate' => Carbon::parse($request->birthdate)->setTimezone('Africa/Algiers')]);
         $request->validate([
@@ -225,47 +226,7 @@ class StudentResourceController extends Controller
             return redirect()->back()->withInput()->withErrors(['category' => self::FORBIDDEN_CATEGORY_MESSAGE]);
         }
 
-        // Check for duplicate students (including archived) by normalized name + birthdate
-        $normalizedFirst = ArabicNormalizer::normalize($request->firstName);
-        $normalizedLast = ArabicNormalizer::normalize($request->lastName);
-        $birthdate = $request->birthdate->format('Y-m-d');
-
-        $duplicates = Student::withTrashed()
-            ->whereDate('birthdate', $birthdate)
-            ->get(['id', 'first_name', 'last_name', 'deleted_at'])
-            ->filter(function ($student) use ($normalizedFirst, $normalizedLast) {
-                return ArabicNormalizer::normalize($student->first_name) === $normalizedFirst
-                    && ArabicNormalizer::normalize($student->last_name) === $normalizedLast;
-            });
-
-        if ($duplicates->isNotEmpty()) {
-            $archivedDuplicate = $duplicates->first(fn ($s) => $s->trashed());
-            $message = $archivedDuplicate
-                ? 'يوجد طالب مؤرشف بنفس الاسم وتاريخ الميلاد. يمكنك استعادته من الأرشيف.'
-                : 'يوجد طالب مسجل بالفعل بنفس الاسم وتاريخ الميلاد.';
-
-            return redirect()->back()->withInput()->withErrors(['firstName' => $message]);
-        }
-
-        $father_id = $this->isGuardianDataEmpty($request->father)
-            ? null
-            : Guardian::create([
-                'phone' => $request->father['phone'] ?? null,
-                'name' => $request->father['name'] ?? null,
-                'job' => $request->father['job'] ?? null,
-                'gender' => 'male',
-            ])->id;
-        $mother_id = $this->isGuardianDataEmpty($request->mother)
-            ? null
-            : Guardian::create([
-                'phone' => $request->mother['phone'] ?? null,
-                'name' => $request->mother['name'] ?? null,
-                'job' => $request->mother['job'] ?? null,
-                'gender' => 'female',
-            ])->id;
-        // add $father_id and $mother_id to the student
-        $request->merge(['father_id' => $father_id, 'mother_id' => $mother_id]);
-        Student::create($request->all());
+        $createStudent->execute($request->all());
 
         // redirect back to the index page, preserving any active filters
         return redirect(session('students_index_url', route('students.index')))
@@ -441,7 +402,14 @@ class StudentResourceController extends Controller
                 'father' => $student->father,
                 'mother' => $student->mother,
                 'memorization_direction' => $student->memorization_direction,
+                'sessions_credit' => (int) $student->sessions_credit,
+                'insurance_expire_at' => $student->insurance_expire_at?->toDateString(),
+                'is_archived' => $student->trashed(),
             ],
+            'sessionsPerMonth' => ClubCategorySession::getSessionsPerMonth($student->club_id, $student->category_id),
+            'lastPayment' => $student->payments()->where('type', 'sub')->latest()->first(['id', 'value', 'created_at']),
+            'testedHizbsCount' => $student->testedHizbs()->count(),
+            'recentSessions' => $student->recentSessions(),
             'progress' => $progress,
             'dualProgress' => $dualProgress,
             'attendanceStats' => $attendanceStats,
@@ -519,7 +487,7 @@ class StudentResourceController extends Controller
     /**
      * Update the specified resource in storage.
      */
-    public function update(Request $request, string $id)
+    public function update(Request $request, string $id, UpdateStudentAction $updateStudent)
     {
         $request->merge(['birthdate' => Carbon::parse($request->birthdate)->setTimezone('Africa/Algiers')]);
         // Validate the request
@@ -557,53 +525,7 @@ class StudentResourceController extends Controller
             return redirect()->back()->withInput()->withErrors(['category' => self::FORBIDDEN_CATEGORY_MESSAGE]);
         }
 
-        $father = Guardian::find($student->father_id);
-        $mother = Guardian::find($student->mother_id);
-        $fatherEmpty = $this->isGuardianDataEmpty($request->father);
-        $motherEmpty = $this->isGuardianDataEmpty($request->mother);
-
-        if ($father && ! $fatherEmpty) {
-            $father->update([
-                'phone' => $request->father['phone'] ?? null,
-                'name' => $request->father['name'] ?? null,
-                'job' => $request->father['job'] ?? null,
-            ]);
-        } elseif (! $father && ! $fatherEmpty) {
-            $father = Guardian::create([
-                'phone' => $request->father['phone'] ?? null,
-                'name' => $request->father['name'] ?? null,
-                'job' => $request->father['job'] ?? null,
-                'gender' => 'male',
-            ]);
-            $student->father_id = $father->id;
-        }
-
-        if ($mother && ! $motherEmpty) {
-            $mother->update([
-                'phone' => $request->mother['phone'] ?? null,
-                'name' => $request->mother['name'] ?? null,
-                'job' => $request->mother['job'] ?? null,
-            ]);
-        } elseif (! $mother && ! $motherEmpty) {
-            $mother = Guardian::create([
-                'phone' => $request->mother['phone'] ?? null,
-                'name' => $request->mother['name'] ?? null,
-                'job' => $request->mother['job'] ?? null,
-                'gender' => 'female',
-            ]);
-            $student->mother_id = $mother->id;
-        }
-
-        $request->merge([
-            'father_id' => $father?->id,
-            'mother_id' => $mother?->id,
-        ]);
-
-        // Update the student with validated data
-        $student->update($request->all());
-
-        // Save the updated student
-        $student->save();
+        $updateStudent->execute($student, $request->all());
 
         // Redirect back to the index page, preserving any active filters
         return redirect(session('students_index_url', route('students.index')))
@@ -886,33 +808,6 @@ class StudentResourceController extends Controller
         return redirect()
             ->route('students.index', ['archived' => 1])
             ->with('success', 'تم دمج الطالب المكرر مع الأصلي وحذفه نهائياً');
-    }
-
-    /**
-     * Treat the request guardian payload as empty when name, phone, and job are
-     * all blank/null. Prevents the controller from creating placeholder
-     * Guardian rows (id + gender + timestamps only) when the form left the
-     * other parent untouched.
-     *
-     * @param  array<string, mixed>|null  $data
-     */
-    private function isGuardianDataEmpty(?array $data): bool
-    {
-        if ($data === null) {
-            return true;
-        }
-
-        foreach (['name', 'phone', 'job'] as $field) {
-            $value = $data[$field] ?? null;
-            if (is_string($value) && trim($value) !== '') {
-                return false;
-            }
-            if (! is_string($value) && $value !== null && $value !== '') {
-                return false;
-            }
-        }
-
-        return true;
     }
 
     /**

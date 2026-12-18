@@ -1,0 +1,169 @@
+# Records attendance, memorization and repetition with the phone in airplane
+# mode, then reconnects and checks everything is sent.
+# Continues from 03-settings: signed in, session already has 3 of 7 recorded.
+appId: host.exp.exponent
+name: 04-offline
+env:
+  LIVE_SESSION: "572"
+  STUDENT: "504" # خالد السبيعي: memorized ahzab 25–60, first on the roster
+  ABSENT_STUDENT: "503"
+onFlowStart:
+  - runFlow: common/dismiss-expo-popup.yaml
+onFlowComplete:
+  # Never leave the emulator offline, even when a step fails.
+  - setAirplaneMode: disabled
+---
+- assertVisible: حصة اليوم.*
+- tapOn:
+    id: session-open-${LIVE_SESSION}
+- extendedWaitUntil:
+    visible: سُجّل 3 من 7
+    timeout: 30000
+
+- setAirplaneMode: enabled
+- extendedWaitUntil:
+    visible:
+      id: sync-offline
+    timeout: 30000
+
+# A status recorded offline shows at once and is marked as unsent.
+- runFlow: common/dismiss-expo-popup.yaml
+- scrollUntilVisible:
+    element:
+      id: status-${STUDENT}-present
+    direction: DOWN
+- tapOn:
+    id: status-${STUDENT}-present
+- extendedWaitUntil:
+    visible: سُجّل 4 من 7
+    timeout: 10000
+- assertVisible:
+    id: unsynced-${STUDENT}
+
+# Memorization offline: hizb 24 extends the envelope from 36 to 37 ahzab (60% -> 62%).
+- runFlow: common/dismiss-expo-popup.yaml
+- scrollUntilVisible:
+    element:
+      id: hifdh-${STUDENT}
+    direction: DOWN
+- tapOn:
+    id: hifdh-${STUDENT}
+- tapOn:
+    id: hifdh-position
+- scrollUntilVisible:
+    element:
+      id: option-24
+    direction: DOWN
+- tapOn:
+    id: option-24
+- tapOn:
+    id: thumn-option-1
+- tapOn:
+    id: rating-good
+- tapOn:
+    id: hifdh-save
+- extendedWaitUntil:
+    notVisible:
+      id: hifdh-save
+    timeout: 15000
+- extendedWaitUntil:
+    notVisible:
+      id: toast
+    timeout: 10000
+
+# Repetition offline, on the hizb that was only just memorized on this device.
+- runFlow: common/dismiss-expo-popup.yaml
+- scrollUntilVisible:
+    element:
+      id: tikrar-${STUDENT}
+    direction: DOWN
+- tapOn:
+    id: tikrar-${STUDENT}
+- tapOn:
+    id: tikrar-hizb-next
+- assertVisible: الحزب 24
+- tapOn:
+    id: tikrar-tester
+- tapOn:
+    id: option-user
+- tapOn:
+    id: thumn-1
+- tapOn:
+    id: tikrar-save
+- extendedWaitUntil:
+    notVisible:
+      id: tikrar-save
+    timeout: 15000
+- extendedWaitUntil:
+    notVisible:
+      id: toast
+    timeout: 10000
+
+# A second student, marked absent.
+- runFlow: common/dismiss-expo-popup.yaml
+- scrollUntilVisible:
+    element:
+      id: status-${ABSENT_STUDENT}-absent
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: status-${ABSENT_STUDENT}-absent
+
+# Four changes are waiting, and the home screen already counts them.
+- runFlow: common/dismiss-expo-popup.yaml
+- scrollUntilVisible:
+    element:
+      id: sync-offline
+    direction: UP
+- assertVisible: سُجّل 5 من 7
+- assertVisible: .*4 تغييرات بانتظار المزامنة.*
+- takeScreenshot: offline-session
+- runFlow: common/go-back.yaml
+- extendedWaitUntil:
+    visible: سُجّل 5 من 7
+    timeout: 20000
+- assertVisible:
+    id: sync-offline
+- takeScreenshot: offline-home
+
+# Back online: the queue empties by itself and nothing is refused.
+- runFlow: common/dismiss-expo-popup.yaml
+- setAirplaneMode: disabled
+- extendedWaitUntil:
+    notVisible:
+      id: sync-offline
+    timeout: 120000
+- extendedWaitUntil:
+    notVisible:
+      id: sync-pending
+    timeout: 60000
+- assertNotVisible:
+    id: sync-failed
+- assertVisible: سُجّل 5 من 7
+
+# The sheet now comes from the server and no student is marked as unsent.
+- runFlow: common/dismiss-expo-popup.yaml
+- tapOn:
+    id: session-open-${LIVE_SESSION}
+- extendedWaitUntil:
+    visible: سُجّل 5 من 7
+    timeout: 30000
+- assertVisible:
+    id: sheet-saved
+- scrollUntilVisible:
+    element:
+      id: student-${STUDENT}
+    direction: DOWN
+- assertNotVisible:
+    id: unsynced-${STUDENT}
+- tapOn:
+    id: student-${STUDENT}
+- extendedWaitUntil:
+    visible: 62%
+    timeout: 15000
+- tapOn:
+    id: sheet-close
+- runFlow: common/go-back.yaml
+- extendedWaitUntil:
+    visible: حصة اليوم.*
+    timeout: 20000

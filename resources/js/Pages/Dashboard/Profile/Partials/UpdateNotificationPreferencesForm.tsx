@@ -1,151 +1,105 @@
+import { FormEvent } from "react";
 import { useForm } from "@inertiajs/react";
-import { Card, CardContent } from "@/Components/ui/card";
-import { Switch } from "@/Components/ui/switch";
-import { Badge } from "@/Components/ui/badge";
-import { Bell, Loader2, Mail, Save, Smartphone } from "lucide-react";
+import { Loader2 } from "lucide-react";
+import SectionCard from "@/Components/shared/SectionCard";
 import { Button } from "@/Components/ui/button";
+import { Checkbox } from "@/Components/ui/checkbox";
 import { NotificationPreferenceRow } from "@/types";
 
-interface Props {
-    preferences: NotificationPreferenceRow[];
-    className?: string;
-}
+type Channel = "in_app" | "email";
 
 export default function UpdateNotificationPreferencesForm({
     preferences,
-    className = "",
-}: Props) {
+}: {
+    preferences: NotificationPreferenceRow[];
+}) {
     const { data, setData, put, processing } = useForm({
-        preferences: preferences.map((p) => ({
-            type: p.type,
-            in_app: p.in_app,
-            email: p.email,
-        })),
+        preferences: preferences.map(({ type, in_app, email }) => ({ type, in_app, email })),
     });
 
-    const updateRow = (
-        index: number,
-        field: "in_app" | "email",
-        value: boolean
-    ) => {
+    const update = (index: number, channel: Channel, value: boolean) =>
         setData(
             "preferences",
             data.preferences.map((row, i) => {
-                if (i !== index) return row;
-                if (field === "in_app" && !value) {
-                    return { ...row, in_app: false, email: false };
+                if (i !== index) {
+                    return row;
                 }
-                return { ...row, [field]: value };
+                // Email depends on the in-app alert.
+                return channel === "in_app" && !value
+                    ? { ...row, in_app: false, email: false }
+                    : { ...row, [channel]: value };
             })
         );
-    };
 
-    const handleSubmit = (e: React.FormEvent) => {
-        e.preventDefault();
+    const submit = (event: FormEvent) => {
+        event.preventDefault();
         put(route("profile.notifications.update"));
     };
 
     return (
-        <section className={className}>
-            <header className="flex items-center gap-2 mb-6">
-                <Bell className="h-5 w-5 text-gray-700" />
-                <div>
-                    <h2 className="text-lg font-medium text-gray-900">
-                        إعدادات التنبيهات
-                    </h2>
-                    <p className="text-sm text-gray-500">
-                        تحكّم في طريقة استلامك لكل نوع من التنبيهات
-                    </p>
-                </div>
-            </header>
-            <form onSubmit={handleSubmit} className="space-y-4">
-                {preferences.map((pref, index) => {
-                    const row = data.preferences[index];
-                    const masterOn = row.in_app;
-
-                    return (
-                        <Card key={pref.type}>
-                            <CardContent className="space-y-4 pt-6">
-                                <div>
-                                    <h3 className="text-sm font-semibold text-gray-900">
-                                        {pref.label}
-                                    </h3>
-                                    <p className="text-xs text-gray-500 mt-0.5">
-                                        {pref.description}
-                                    </p>
-                                </div>
-
-                                <div className="flex items-center justify-between gap-4 pb-4 border-b">
-                                    <div className="flex items-center gap-2">
-                                        <Bell className="h-4 w-4 text-gray-500" />
-                                        <span className="text-sm font-medium">
-                                            داخل التطبيق
+        <SectionCard title="إعدادات التنبيهات" description="اختر كيف يصلك كل نوع من التنبيهات.">
+            <form onSubmit={submit} className="flex flex-col gap-5">
+                <table className="w-full text-sm">
+                    <thead>
+                        <tr className="border-b text-body-xs text-fg-muted">
+                            <th scope="col" className="pb-3 text-start font-medium">
+                                النوع
+                            </th>
+                            <th scope="col" className="w-16 pb-3 font-medium sm:w-24">
+                                التطبيق
+                            </th>
+                            <th scope="col" className="w-16 pb-3 font-medium sm:w-24">
+                                البريد
+                            </th>
+                            <th scope="col" className="w-16 pb-3 font-medium sm:w-24">
+                                الجوال
+                            </th>
+                        </tr>
+                    </thead>
+                    <tbody className="divide-y">
+                        {preferences.map((preference, index) => {
+                            const row = data.preferences[index];
+                            return (
+                                <tr key={preference.type}>
+                                    <th scope="row" className="py-3 pe-3 text-start font-normal">
+                                        <span className="block font-semibold">{preference.label}</span>
+                                        <span className="block text-body-xs text-fg-muted">
+                                            {preference.description}
                                         </span>
-                                    </div>
-                                    <Switch
-                                        checked={row.in_app}
-                                        onCheckedChange={(v) =>
-                                            updateRow(index, "in_app", v)
-                                        }
-                                    />
-                                </div>
-
-                                <div className="flex items-center justify-between gap-4">
-                                    <div className="flex items-center gap-2">
-                                        <Mail
-                                            className={`h-4 w-4 ${
-                                                masterOn
-                                                    ? "text-gray-500"
-                                                    : "text-gray-300"
-                                            }`}
+                                    </th>
+                                    <td className="text-center">
+                                        <Checkbox
+                                            aria-label={`${preference.label}: داخل التطبيق`}
+                                            checked={row.in_app}
+                                            onCheckedChange={(checked) => update(index, "in_app", checked === true)}
                                         />
-                                        <span
-                                            className={`text-sm ${
-                                                masterOn
-                                                    ? "text-gray-700"
-                                                    : "text-gray-400"
-                                            }`}
-                                        >
-                                            البريد الإلكتروني
-                                        </span>
-                                    </div>
-                                    <Switch
-                                        checked={masterOn && row.email}
-                                        disabled={!masterOn || !pref.allow_email}
-                                        onCheckedChange={(v) =>
-                                            updateRow(index, "email", v)
-                                        }
-                                    />
-                                </div>
-
-                                <div className="flex items-center justify-between gap-4">
-                                    <div className="flex items-center gap-2">
-                                        <Smartphone className="h-4 w-4 text-gray-300" />
-                                        <span className="text-sm text-gray-400">
-                                            إشعار فوري على الجوال
-                                        </span>
-                                        <Badge variant="outline" className="ms-1">
-                                            قريباً
-                                        </Badge>
-                                    </div>
-                                    <Switch checked={false} disabled />
-                                </div>
-                            </CardContent>
-                        </Card>
-                    );
-                })}
-
-                <div className="flex gap-3 pt-2">
-                    <Button type="submit" disabled={processing} className="gap-2">
-                        {processing ? (
-                            <Loader2 className="h-4 w-4 animate-spin" />
-                        ) : (
-                            <Save className="h-4 w-4" />
-                        )}
-                        {processing ? "جاري الحفظ..." : "حفظ"}
-                    </Button>
-                </div>
+                                    </td>
+                                    <td className="text-center">
+                                        <Checkbox
+                                            aria-label={`${preference.label}: البريد الإلكتروني`}
+                                            checked={row.in_app && row.email}
+                                            disabled={!row.in_app || !preference.allow_email}
+                                            onCheckedChange={(checked) => update(index, "email", checked === true)}
+                                        />
+                                    </td>
+                                    <td className="text-center">
+                                        <Checkbox
+                                            aria-label={`${preference.label}: إشعار على الجوال (قريبًا)`}
+                                            checked={false}
+                                            disabled
+                                        />
+                                    </td>
+                                </tr>
+                            );
+                        })}
+                    </tbody>
+                </table>
+                <p className="text-body-xs text-fg-muted">إشعارات الجوال الفورية قريبًا.</p>
+                <Button type="submit" disabled={processing} className="w-fit">
+                    {processing && <Loader2 className="h-4 w-4 animate-spin" />}
+                    حفظ
+                </Button>
             </form>
-        </section>
+        </SectionCard>
     );
 }

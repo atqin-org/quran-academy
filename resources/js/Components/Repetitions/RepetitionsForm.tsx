@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { router } from "@inertiajs/react";
-import { Loader2, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { Button } from "@/Components/ui/button";
+import FormFooter from "./FormFooter";
 import RepetitionSectionCard from "./RepetitionSectionCard";
 import type {
     AttendeeOption,
@@ -123,45 +124,36 @@ export default function RepetitionsForm({
         setSections((prev) => [...prev, emptySection()]);
     };
 
-    const handleSave = () => {
-        const payload = sections
-            .map(toPayload)
-            .filter((s): s is RepetitionPayloadSection => s !== null);
-
-        setSaving(true);
-        setErrors({});
+    const save = (event: React.FormEvent) => {
+        event.preventDefault();
+        const payload = sections.map(toPayload).filter((section) => section !== null);
 
         router.post(
             route("sessions.recordRepetitionsBulk", sessionId),
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
             { student_id: studentId, sections: payload as any },
             {
                 preserveScroll: true,
                 preserveState: true,
-                onSuccess: () => {
-                    setSaving(false);
-                    onSaved();
+                onStart: () => {
+                    setSaving(true);
+                    setErrors({});
                 },
-                onError: (errs) => {
-                    setSaving(false);
-                    setErrors(errs as Record<string, string>);
-                },
+                onSuccess: onSaved,
+                onError: (messages) => setErrors(messages as Record<string, string>),
                 onFinish: () => setSaving(false),
             },
         );
     };
 
-    const errorFor = (sectionIndex: number, field: string): string | undefined => {
-        return errors[`sections.${sectionIndex}.${field}`];
-    };
+    const errorFor = (sectionIndex: number, field: string) => errors[`sections.${sectionIndex}.${field}`] ?? "";
 
     return (
-        <div className="space-y-4">
-            <div className="space-y-3">
-                {sections.map((section, idx) => (
+        <form onSubmit={save}>
+            <div className="flex flex-col gap-3 px-6 py-5">
+                {sections.map((section, index) => (
                     <RepetitionSectionCard
                         key={section.localId}
-                        index={idx}
+                        index={index}
                         section={section}
                         onChange={(next) => updateSection(section.localId, next)}
                         onRemove={() => removeSection(section.localId)}
@@ -174,41 +166,18 @@ export default function RepetitionsForm({
                         lastHizbAscending={lastHizbAscending}
                         lastHizbDescending={lastHizbDescending}
                         errors={{
-                            hizb_id: errorFor(idx, "hizb_id") ?? "",
-                            tester_user_id: errorFor(idx, "tester_user_id") ?? "",
-                            tester_student_id: errorFor(idx, "tester_student_id") ?? "",
+                            hizb_id: errorFor(index, "hizb_id"),
+                            tester_user_id: errorFor(index, "tester_user_id"),
+                            tester_student_id: errorFor(index, "tester_student_id"),
                         }}
                     />
                 ))}
-            </div>
-
-            <Button
-                type="button"
-                variant="outline"
-                onClick={addSection}
-                className="w-full gap-2 border-dashed"
-            >
-                <Plus className="h-4 w-4" />
-                إضافة مقطع آخر للتكرار
-            </Button>
-
-            {Object.values(errors).length > 0 && (
-                <div className="rounded-md border border-red-200 bg-red-50 p-2 text-xs text-red-700">
-                    {Object.values(errors).slice(0, 3).map((msg, i) => (
-                        <p key={i}>{msg}</p>
-                    ))}
-                </div>
-            )}
-
-            <div className="flex items-center gap-2 border-t pt-4">
-                <Button onClick={handleSave} disabled={saving} className="gap-2">
-                    {saving && <Loader2 className="h-4 w-4 animate-spin" />}
-                    حفظ جميع التسجيلات
-                </Button>
-                <Button variant="outline" onClick={onCancel} disabled={saving}>
-                    إلغاء
+                <Button type="button" variant="outline" onClick={addSection} className="w-full border-dashed">
+                    <Plus className="h-4 w-4" />
+                    إضافة مقطع آخر للتكرار
                 </Button>
             </div>
-        </div>
+            <FormFooter saving={saving} label="حفظ جميع التسجيلات" onCancel={onCancel} errors={errors} />
+        </form>
     );
 }

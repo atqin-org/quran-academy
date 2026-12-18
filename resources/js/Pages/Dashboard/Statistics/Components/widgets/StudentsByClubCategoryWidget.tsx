@@ -1,79 +1,73 @@
 import { Statistics } from "@/types";
-import {
-    ChartConfig,
-    ChartContainer,
-    ChartTooltip,
-    ChartTooltipContent,
-} from "@/Components/ui/chart";
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Legend, ResponsiveContainer } from "recharts";
-import { useMemo } from "react";
+import WidgetEmpty from "../WidgetEmpty";
 
-interface Props {
-    statistics: Statistics;
-}
+/** Ten tones that stay apart from each other in both themes. */
+const TONES = [
+    "hsl(var(--chart-1))",
+    "hsl(var(--chart-3))",
+    "hsl(var(--chart-4))",
+    "hsl(var(--late))",
+    "hsl(var(--chart-2))",
+    "hsl(var(--chart-5))",
+    "hsl(var(--chart-3) / 0.45)",
+    "hsl(var(--late) / 0.45)",
+    "hsl(var(--chart-4) / 0.45)",
+    "hsl(var(--chart-2) / 0.4)",
+];
 
-const COLORS = ["#8b5cf6", "#f59e0b", "#22c55e", "#ef4444", "#3b82f6", "#ec4899", "#14b8a6", "#f97316"];
+export default function StudentsByClubCategoryWidget({ statistics }: { statistics: Statistics }) {
+    const clubs = statistics.students.by_club_category;
 
-export default function StudentsByClubCategoryWidget({ statistics }: Props) {
-    const { students } = statistics;
-    const { data, categories, chartConfig } = useMemo(() => {
-        // Get all unique categories
-        const categorySet = new Set<string>();
-        students.by_club_category.forEach((club) => {
-            club.categories.forEach((cat) => categorySet.add(cat.category_name));
-        });
-        const categories = Array.from(categorySet);
-
-        // Build chart config
-        const chartConfig: ChartConfig = {};
-        categories.forEach((cat, idx) => {
-            chartConfig[cat] = {
-                label: cat,
-                color: COLORS[idx % COLORS.length],
-            };
-        });
-
-        // Transform data for stacked bar chart
-        const data = students.by_club_category.map((club) => {
-            const row: Record<string, string | number> = { name: club.club_name };
-            club.categories.forEach((cat) => {
-                row[cat.category_name] = cat.count;
-            });
-            return row;
-        });
-
-        return { data, categories, chartConfig };
-    }, [students.by_club_category]);
-
-    if (data.length === 0) {
-        return (
-            <div className="flex items-center justify-center h-full text-muted-foreground">
-                لا توجد بيانات
-            </div>
-        );
+    if (clubs.length === 0) {
+        return <WidgetEmpty />;
     }
 
+    const names = [...new Set(clubs.flatMap((club) => club.categories.map((category) => category.category_name)))];
+    const tone = (name: string) => TONES[names.indexOf(name) % TONES.length];
+
     return (
-        <ChartContainer config={chartConfig} className="h-full w-full aspect-auto">
-            <BarChart data={data} margin={{ top: 10, right: 10, left: 0, bottom: 5 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                <XAxis dataKey="name" tick={{ fontSize: 10 }} angle={-45} textAnchor="end" height={60} />
-                <YAxis tick={{ fontSize: 11 }} width={30} />
-                <ChartTooltip content={<ChartTooltipContent />} />
-                <Legend
-                    wrapperStyle={{ fontSize: 10 }}
-                    formatter={(value) => <span className="text-xs">{value}</span>}
-                />
-                {categories.map((cat, idx) => (
-                    <Bar
-                        key={cat}
-                        dataKey={cat}
-                        stackId="a"
-                        fill={COLORS[idx % COLORS.length]}
-                        radius={idx === categories.length - 1 ? [4, 4, 0, 0] : [0, 0, 0, 0]}
-                    />
+        <div className="flex flex-col gap-4">
+            <ul className="flex flex-wrap gap-x-4 gap-y-1 text-body-xs text-fg-secondary">
+                {names.map((name) => (
+                    <li key={name} className="flex items-center gap-1.5">
+                        <span className="size-2 rounded-full" style={{ backgroundColor: tone(name) }} />
+                        {name}
+                    </li>
                 ))}
-            </BarChart>
-        </ChartContainer>
+            </ul>
+            <ul className="flex flex-col gap-4">
+                {clubs.map((club) => (
+                    <li key={club.club_id} className="flex flex-col gap-1.5 text-body-sm">
+                        <div className="flex items-baseline justify-between gap-3">
+                            <span className="truncate text-fg-secondary">{club.club_name}</span>
+                            <span className="font-display font-bold">
+                                {club.categories.reduce((sum, category) => sum + category.count, 0)}
+                            </span>
+                        </div>
+                        <div className="flex h-2 gap-0.5 overflow-hidden rounded-full bg-progress-track">
+                            {club.categories.map((category) => (
+                                <div
+                                    key={category.category_id}
+                                    title={`${category.category_name}: ${category.count}`}
+                                    style={{ flexGrow: category.count, backgroundColor: tone(category.category_name) }}
+                                />
+                            ))}
+                        </div>
+                        <ul className="flex flex-wrap gap-x-3 text-body-xs text-fg-muted">
+                            {club.categories.map((category) => (
+                                <li key={category.category_id} className="flex items-center gap-1">
+                                    <span
+                                        className="size-1.5 rounded-full"
+                                        style={{ backgroundColor: tone(category.category_name) }}
+                                    />
+                                    <span className="sr-only">{category.category_name}</span>
+                                    {category.count}
+                                </li>
+                            ))}
+                        </ul>
+                    </li>
+                ))}
+            </ul>
+        </div>
     );
 }

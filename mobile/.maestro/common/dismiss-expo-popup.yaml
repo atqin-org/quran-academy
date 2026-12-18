@@ -1,0 +1,105 @@
+# Expo Go and the development build put their own screens on top of the app:
+# the developer-menu introduction, the developer menu itself, a failed-to-load
+# screen with a reload button, and the warning and error toasts that come from
+# Metro and the Expo CLI. This closes whichever of them is showing so the
+# scenario keeps running on the app itself.
+#
+# It also closes Android's own "isn't responding" dialog, which a slow or freshly
+# booted emulator puts over everything.
+#
+# Every step is conditional: the flow does nothing, and passes, when none of
+# them is on screen. Run it in onFlowStart and again before any step that needs
+# the bottom of the screen, where the toasts sit.
+appId: host.exp.exponent
+---
+# 0. Android's "… isn't responding" dialog: choose "Wait". It can come back once or twice.
+- repeat:
+    times: 3
+    while:
+      visible: ".*isn't responding"
+    commands:
+      - tapOn: Wait
+      - waitForAnimationToEnd:
+          timeout: 3000
+
+# 1. Expo Go could not load the project, or lost Metro: its blue "Something went
+#    wrong." screen has two unlabelled icons, home and reload. Tap reload.
+- runFlow:
+    when:
+      visible: Something went wrong\.
+    commands:
+      - tapOn:
+          point: 68%, 61%
+      - extendedWaitUntil:
+          notVisible: Something went wrong\.
+          timeout: 30000
+          optional: true
+
+# 2. The developer-menu introduction, shown once after Expo Go's data is cleared.
+#    Its "Continue" leaves the developer menu open. Expo Go is in its default
+#    state here, with the floating tools button switched on; that button sits
+#    over the top corner of the app and catches taps meant for it, so it is
+#    switched off while the menu is open.
+- runFlow:
+    when:
+      visible: Continue
+    commands:
+      - tapOn: Continue
+      - runFlow:
+          when:
+            visible: Go home
+          commands:
+            - swipe:
+                start: 50%, 85%
+                end: 50%, 30%
+                duration: 400
+      - runFlow:
+          when:
+            visible: Tools button
+          commands:
+            - tapOn: Tools button
+
+# 3. The developer menu, opened by the introduction, by a shake, or by a tap
+#    that landed on the tools button.
+- runFlow:
+    when:
+      visible: Go home|Toggle element inspector|Open React Native dev menu|Tools button
+    commands:
+      - tapOn: Close
+      - extendedWaitUntil:
+          notVisible: Go home|Toggle element inspector|Open React Native dev menu|Tools button
+          timeout: 10000
+          optional: true
+
+# 4. A warning or error toast at the bottom of the screen (its label starts
+#    with "!" or with a count). Tapping it opens the log panel, which is closed in step 5.
+- runFlow:
+    when:
+      visible: '(!|\d+), [\s\S]*'
+    commands:
+      - tapOn:
+          text: '(!|\d+), [\s\S]*'
+          index: 0
+
+# 5. The log panel: dismiss every log it holds, the next one slides in each time.
+- repeat:
+    times: 12
+    while:
+      visible: Dismiss
+    commands:
+      - tapOn: Dismiss
+
+# 6. A second toast of the other kind (warnings and errors are grouped apart).
+- runFlow:
+    when:
+      visible: '(!|\d+), [\s\S]*'
+    commands:
+      - tapOn:
+          text: '(!|\d+), [\s\S]*'
+          index: 0
+      - repeat:
+          times: 12
+          while:
+            visible: Dismiss
+          commands:
+            - tapOn: Dismiss

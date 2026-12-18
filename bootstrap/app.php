@@ -8,6 +8,8 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Symfony\Component\HttpFoundation\Response;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -29,4 +31,18 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $exceptions) {
         $exceptions->shouldRenderJsonWhen(fn (Request $request): bool => $request->is('api/*') || $request->expectsJson());
+
+        // Web pages show the app's own error page. JSON clients and debug mode keep Laravel's output.
+        $exceptions->respond(function (Response $response, Throwable $exception, Request $request): Response {
+            $status = $response->getStatusCode();
+
+            if (config('app.debug') || ! in_array($status, [403, 404, 419, 500, 503], true)
+                || $request->is('api/*') || ($request->expectsJson() && ! $request->inertia())) {
+                return $response;
+            }
+
+            return Inertia::render('Error', ['status' => $status, 'time' => now()->format('d/m/Y H:i:s')])
+                ->toResponse($request)
+                ->setStatusCode($status);
+        });
     })->create();

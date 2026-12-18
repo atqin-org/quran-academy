@@ -1,8 +1,7 @@
 import { useMemo } from "react";
 import { Trash2 } from "lucide-react";
+import Field from "@/Components/shared/Field";
 import { Button } from "@/Components/ui/button";
-import { Card } from "@/Components/ui/card";
-import { Label } from "@/Components/ui/label";
 import { Textarea } from "@/Components/ui/textarea";
 import MemorizedHizbSelect from "./MemorizedHizbSelect";
 import RatingControl from "./RatingControl";
@@ -12,7 +11,6 @@ import type {
     AttendeeOption,
     CurrentUserOption,
     HizbOption,
-    Rating,
     RepetitionSectionDraft,
     RepetitionThumnDraft,
     ThomanOption,
@@ -34,7 +32,7 @@ interface Props {
     errors?: Record<string, string>;
 }
 
-const ORDINAL_AR = [
+const ORDINALS = [
     "الأول",
     "الثاني",
     "الثالث",
@@ -46,23 +44,6 @@ const ORDINAL_AR = [
     "التاسع",
     "العاشر",
 ];
-
-function buildThumns(athman: ThomanOption[], hizbId: number | null, existing: RepetitionThumnDraft[]): RepetitionThumnDraft[] {
-    if (hizbId === null) {
-        return [];
-    }
-    const byNumber = new Map(existing.map((t) => [t.thoman_number, t]));
-    return athman
-        .filter((t) => t.hizb_id === hizbId)
-        .sort((a, b) => a.number - b.number)
-        .map((t) => byNumber.get(t.number) ?? {
-            thoman_id: t.id,
-            thoman_number: t.number,
-            result: "skip" as const,
-            mistakes_count: null,
-            note: "",
-        });
-}
 
 export default function RepetitionSectionCard({
     index,
@@ -79,56 +60,57 @@ export default function RepetitionSectionCard({
     lastHizbDescending,
     errors = {},
 }: Props) {
-    const setHizb = (hizbId: number | null) => {
+    const thomansOfHizb = useMemo(
+        () => athman.filter((thoman) => thoman.hizb_id === section.hizb_id).sort((a, b) => a.number - b.number),
+        [athman, section.hizb_id]
+    );
+
+    const setHizb = (hizbId: number | null) =>
         onChange({
             ...section,
             hizb_id: hizbId,
-            thumns: buildThumns(athman, hizbId, []),
+            thumns: athman
+                .filter((thoman) => thoman.hizb_id === hizbId)
+                .sort((a, b) => a.number - b.number)
+                .map((thoman) => ({
+                    thoman_id: thoman.id,
+                    thoman_number: thoman.number,
+                    result: "skip" as const,
+                    mistakes_count: null,
+                    note: "",
+                })),
         });
-    };
 
-    const setThumn = (next: RepetitionThumnDraft) => {
+    const setThumn = (next: RepetitionThumnDraft) =>
         onChange({
             ...section,
-            thumns: section.thumns.map((t) => (t.thoman_number === next.thoman_number ? next : t)),
+            thumns: section.thumns.map((thumn) => (thumn.thoman_number === next.thoman_number ? next : thumn)),
         });
-    };
 
-    const startByNumber = useMemo(() => {
-        const map = new Map<number, string>();
-        if (section.hizb_id !== null) {
-            for (const t of athman) {
-                if (t.hizb_id === section.hizb_id) {
-                    map.set(t.number, t.start);
-                }
-            }
-        }
-        return map;
-    }, [athman, section.hizb_id]);
-
-    const title = `المقطع ${ORDINAL_AR[index] ?? `رقم ${index + 1}`}`;
+    const count = (result: RepetitionThumnDraft["result"]) =>
+        section.thumns.filter((thumn) => thumn.result === result).length;
 
     return (
-        <Card className="space-y-4 border-slate-200 bg-slate-50/70 p-4 shadow-md">
-            <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold">{title}</h3>
-                {canRemove && (
-                    <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={onRemove}
-                        className="h-7 gap-1 text-red-600 hover:bg-red-50 hover:text-red-700"
-                    >
-                        <Trash2 className="h-3.5 w-3.5" />
-                        حذف
-                    </Button>
-                )}
+        <section className="flex flex-col gap-5 rounded-xl bg-subtle p-4">
+            <div className="flex min-h-9 items-center justify-between gap-3">
+                <h3 className="text-h5 font-bold">المقطع {ORDINALS[index] ?? `رقم ${index + 1}`}</h3>
+                <div className="flex items-center gap-2">
+                    {section.thumns.length > 0 && (
+                        <span className="text-body-xs text-fg-muted">
+                            صحيح {count("good")} · خطأ {count("bad")}
+                        </span>
+                    )}
+                    {canRemove && (
+                        <Button type="button" variant="ghost" size="sm" onClick={onRemove} className="text-danger-fg">
+                            <Trash2 className="h-4 w-4" />
+                            حذف
+                        </Button>
+                    )}
+                </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="space-y-1">
-                    <Label className="text-xs text-muted-foreground">الحزب</Label>
+            <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="الحزب" error={errors.hizb_id}>
                     <MemorizedHizbSelect
                         value={section.hizb_id}
                         onChange={setHizb}
@@ -136,10 +118,8 @@ export default function RepetitionSectionCard({
                         lastHizbAscending={lastHizbAscending}
                         lastHizbDescending={lastHizbDescending}
                     />
-                    {errors.hizb_id && <p className="text-xs text-red-600">{errors.hizb_id}</p>}
-                </div>
-                <div className="space-y-1">
-                    <Label className="text-xs text-muted-foreground">المستظهر</Label>
+                </Field>
+                <Field label="المستظهر" error={errors.tester_user_id || errors.tester_student_id}>
                     <TesterSelect
                         value={{
                             tester_user_id: section.tester_user_id,
@@ -150,56 +130,45 @@ export default function RepetitionSectionCard({
                         attendees={attendees}
                         excludeStudentId={excludeStudentId}
                     />
-                    {(errors.tester_user_id || errors.tester_student_id) && (
-                        <p className="text-xs text-red-600">
-                            {errors.tester_user_id || errors.tester_student_id}
-                        </p>
-                    )}
-                </div>
+                </Field>
             </div>
 
-            {section.hizb_id !== null && section.thumns.length > 0 && (
-                <div className="grid grid-cols-1 items-start gap-2 sm:grid-cols-2">
-                    <div className="flex flex-col gap-2">
-                        {section.thumns.slice(0, 4).map((t) => (
-                            <ThumnButton
-                                key={t.thoman_number}
-                                thumn={t}
-                                onChange={setThumn}
-                                start={startByNumber.get(t.thoman_number)}
-                            />
+            {section.thumns.length > 0 && (
+                <Field label="الأثمان">
+                    {/* Two columns read downwards: 1 to 4, then 5 to 8. */}
+                    <div className="grid items-start gap-2 sm:grid-cols-2">
+                        {[section.thumns.slice(0, 4), section.thumns.slice(4)].map((column, columnIndex) => (
+                            <div key={columnIndex} className="flex min-w-0 flex-col gap-2">
+                                {column.map((thumn) => (
+                                    <ThumnButton
+                                        key={thumn.thoman_number}
+                                        thumn={thumn}
+                                        onChange={setThumn}
+                                        start={thomansOfHizb.find((item) => item.number === thumn.thoman_number)?.start}
+                                    />
+                                ))}
+                            </div>
                         ))}
                     </div>
-                    <div className="flex flex-col gap-2">
-                        {section.thumns.slice(4).map((t) => (
-                            <ThumnButton
-                                key={t.thoman_number}
-                                thumn={t}
-                                onChange={setThumn}
-                                start={startByNumber.get(t.thoman_number)}
-                            />
-                        ))}
-                    </div>
-                </div>
+                </Field>
             )}
 
-            <div className="space-y-1">
-                <Label className="text-xs text-muted-foreground">تقييم المقطع</Label>
+            <Field label="تقييم المقطع">
                 <RatingControl
                     value={section.overall_rating}
-                    onChange={(v) => onChange({ ...section, overall_rating: v as Rating | null })}
+                    onChange={(rating) => onChange({ ...section, overall_rating: rating })}
                 />
-            </div>
+            </Field>
 
-            <div className="space-y-1">
-                <Label className="text-xs text-muted-foreground">ملاحظات المعلم</Label>
+            <Field label="ملاحظات المعلم" hint="اختياري">
                 <Textarea
                     rows={2}
-                    placeholder="ملاحظات حول هذا المقطع من التكرار..."
+                    placeholder="ملاحظات حول هذا المقطع..."
+                    aria-label="ملاحظات المعلم"
                     value={section.remark}
-                    onChange={(e) => onChange({ ...section, remark: e.target.value })}
+                    onChange={(event) => onChange({ ...section, remark: event.target.value })}
                 />
-            </div>
-        </Card>
+            </Field>
+        </section>
     );
 }

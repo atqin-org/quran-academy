@@ -1,63 +1,27 @@
-import DashboardLayout from "@/Layouts/DashboardLayout";
-import { PageProps } from "@/types";
-import { Head, Link, usePage } from "@inertiajs/react";
-import {
-    Card,
-    CardContent,
-    CardHeader,
-} from "@/Components/ui/card";
+import { ReactNode, useMemo, useState } from "react";
+import { Head, Link, router } from "@inertiajs/react";
+import { Building2, MoreHorizontal, Pencil, Plus, RotateCcw, SlidersHorizontal, Trash2, UsersRound } from "lucide-react";
+import { toast } from "sonner";
+import Chip from "@/Components/shared/Chip";
+import ConfirmDialog from "@/Components/shared/ConfirmDialog";
+import EmptyState from "@/Components/shared/EmptyState";
+import PageHeader from "@/Components/shared/PageHeader";
+import SearchInput from "@/Components/shared/SearchInput";
 import { Badge } from "@/Components/ui/badge";
 import { Button } from "@/Components/ui/button";
-import { Input } from "@/Components/ui/input";
-import {
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
-} from "@/Components/ui/table";
 import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
-    DropdownMenuTrigger,
     DropdownMenuSeparator,
+    DropdownMenuTrigger,
 } from "@/Components/ui/dropdown-menu";
-import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
-    DialogClose,
-} from "@/Components/ui/dialog";
-import {
-    Tooltip,
-    TooltipContent,
-    TooltipProvider,
-    TooltipTrigger,
-} from "@/Components/ui/tooltip";
-import {
-    MoreHorizontal,
-    Pencil,
-    Trash2,
-    RotateCcw,
-    Plus,
-    House,
-    MapPin,
-    Users,
-    Search,
-    X,
-    CheckCircle,
-    XCircle,
-    Calendar,
-    GraduationCap,
-    UsersRound,
-} from "lucide-react";
-import { useState, useMemo, useEffect } from "react";
-import { toast } from "sonner";
+import { Popover, PopoverContent, PopoverTrigger } from "@/Components/ui/popover";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/Components/ui/table";
+import DashboardLayout from "@/Layouts/DashboardLayout";
+import { roleLabel } from "@/lib/domain";
+import { PageProps } from "@/types";
+import { useFlashToast } from "@/lib/useFlashToast";
 
 interface Club {
     id: number;
@@ -68,381 +32,279 @@ interface Club {
     users_by_role?: Record<string, number>;
     students_by_category?: Record<string, number>;
     deleted_at: string | null;
-    created_at: string;
-    updated_at: string;
 }
 
-const roleLabels: Record<string, string> = {
-    admin: "مسؤول",
-    moderator: "مشرف",
-    staff: "إداري",
-    teacher: "معلم",
-};
+type ClubsProps = PageProps<{ clubs: Club[] }>;
+type StatusFilter = "all" | "active" | "deleted";
 
-interface DashboardProps extends PageProps {
-    clubs: Club[];
-    flash?: {
-        success?: string;
-        error?: string;
-    };
-}
+const STATUS_FILTERS: { value: StatusFilter; label: string }[] = [
+    { value: "all", label: "الكل" },
+    { value: "active", label: "نشط" },
+    { value: "deleted", label: "محذوف" },
+];
 
-export default function Index({ auth, clubs }: DashboardProps) {
-    const { props } = usePage<DashboardProps>();
-    const flash = props.flash;
+export default function Index({ auth, clubs }: ClubsProps) {
+    useFlashToast();
+    const [status, setStatus] = useState<StatusFilter>("all");
+    const [search, setSearch] = useState("");
 
-    useEffect(() => {
-        if (flash?.success) {
-            toast.success(flash.success);
-        }
-        if (flash?.error) {
-            toast.error(flash.error);
-        }
-    }, [flash]);
+    const visible = useMemo(() => {
+        const query = search.trim().toLowerCase();
+        return clubs.filter(
+            (club) =>
+                (status === "all" || (status === "deleted") === Boolean(club.deleted_at)) &&
+                (club.name.toLowerCase().includes(query) || club.location.toLowerCase().includes(query))
+        );
+    }, [clubs, status, search]);
 
-    const [statusFilter, setStatusFilter] = useState<"all" | "active" | "deleted">("all");
-    const [searchQuery, setSearchQuery] = useState("");
-
-    const filteredClubs = useMemo(() => {
-        return clubs.filter((club) => {
-            if (statusFilter === "active" && club.deleted_at) return false;
-            if (statusFilter === "deleted" && !club.deleted_at) return false;
-
-            if (searchQuery) {
-                const query = searchQuery.toLowerCase();
-                const matchesName = club.name.toLowerCase().includes(query);
-                const matchesLocation = club.location.toLowerCase().includes(query);
-                if (!matchesName && !matchesLocation) return false;
-            }
-
-            return true;
-        });
-    }, [clubs, statusFilter, searchQuery]);
-
-    const clearFilters = () => {
-        setSearchQuery("");
-        setStatusFilter("all");
-    };
-
-    const hasActiveFilters = searchQuery || statusFilter !== "all";
+    const total = (key: "students_count" | "users_count") => clubs.reduce((sum, club) => sum + club[key], 0);
 
     return (
         <DashboardLayout user={auth.user}>
             <Head title="النوادي" />
-            <div className="flex flex-col gap-6">
-                {/* Header */}
-                <div className="flex items-center justify-between">
-                    <h1 className="text-2xl font-bold text-gray-900">النوادي</h1>
-                    <Link href="/clubs/create">
-                        <Button className="gap-2">
+            <PageHeader
+                title="النوادي"
+                description={`${clubs.length} نوادٍ · ${total("students_count")} طالبًا`}
+                actions={
+                    <Button asChild>
+                        <Link href={route("clubs.create")}>
                             <Plus className="h-4 w-4" />
                             نادي جديد
-                        </Button>
-                    </Link>
-                </div>
+                        </Link>
+                    </Button>
+                }
+            />
 
-                {/* Table */}
-                <Card>
-                    <CardHeader className="pb-4">
-                        <div className="flex flex-col gap-2">
-                            <div className="flex items-center gap-3">
-                                {/* Search */}
-                                <div className="relative flex-1 max-w-sm">
-                                    <Search className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                                    <Input
-                                        placeholder="البحث بالاسم أو الموقع..."
-                                        value={searchQuery}
-                                        onChange={(e) => setSearchQuery(e.target.value)}
-                                        className="pr-9"
-                                        dir="rtl"
-                                    />
-                                </div>
-                                {hasActiveFilters && (
-                                    <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        onClick={clearFilters}
-                                        className="gap-1 text-muted-foreground"
-                                    >
-                                        <X className="h-4 w-4" />
-                                        مسح الفلاتر
-                                    </Button>
-                                )}
-                            </div>
-                            <span className="text-xs text-muted-foreground">
-                                {filteredClubs.length} من {clubs.length} نادي
-                            </span>
-                        </div>
-                    </CardHeader>
-                    <CardContent>
-                        <div className="rounded-md border">
-                            <Table>
-                                <TableHeader>
-                                    <TableRow>
-                                        <TableHead className="text-right">الاسم</TableHead>
-                                        <TableHead className="text-right">الموقع</TableHead>
-                                        <TableHead className="text-center">عدد الطلاب</TableHead>
-                                        <TableHead className="text-center">عدد الموظفين</TableHead>
-                                        <TableHead className="text-center">الحالة</TableHead>
-                                        <TableHead className="text-right w-[70px]">الإجراءات</TableHead>
-                                    </TableRow>
-                                </TableHeader>
-                                <TableBody>
-                                    {filteredClubs.length === 0 ? (
-                                        <TableRow>
-                                            <TableCell colSpan={6} className="h-24 text-center">
-                                                لا توجد نتائج
-                                            </TableCell>
-                                        </TableRow>
-                                    ) : (
-                                        filteredClubs.map((club) => (
-                                            <TableRow
-                                                key={club.id}
-                                                className={club.deleted_at ? "bg-gray-50 opacity-75" : ""}
-                                            >
-                                                <TableCell className="font-medium">
-                                                    <div className="flex items-center gap-2">
-                                                        <House className="h-4 w-4 text-muted-foreground" />
-                                                        {club.name}
-                                                    </div>
-                                                </TableCell>
-                                                <TableCell>
-                                                    <div className="flex items-center gap-2">
-                                                        <MapPin className="h-4 w-4 text-muted-foreground" />
-                                                        {club.location}
-                                                    </div>
-                                                </TableCell>
-                                                <TableCell className="text-center">
-                                                    <TooltipProvider>
-                                                        <Tooltip>
-                                                            <TooltipTrigger asChild>
-                                                                <span className="inline-flex cursor-help">
-                                                                    <Badge variant="secondary">
-                                                                        <GraduationCap className="h-3 w-3 ml-1" />
-                                                                        {club.students_count}
-                                                                    </Badge>
-                                                                </span>
-                                                            </TooltipTrigger>
-                                                            <TooltipContent dir="rtl" className="p-3">
-                                                                <div className="space-y-2">
-                                                                    <p className="font-semibold text-sm border-b pb-1">الطلاب حسب الفئة</p>
-                                                                    {club.students_by_category && Object.keys(club.students_by_category).length > 0 ? (
-                                                                        <div className="space-y-1">
-                                                                            {Object.entries(club.students_by_category).map(([category, count]) => (
-                                                                                <div key={category} className="flex justify-between gap-4 text-sm">
-                                                                                    <span className="text-muted-foreground">{category}</span>
-                                                                                    <span className="font-medium">{count}</span>
-                                                                                </div>
-                                                                            ))}
-                                                                        </div>
-                                                                    ) : (
-                                                                        <p className="text-sm text-muted-foreground">لا يوجد طلاب</p>
-                                                                    )}
-                                                                </div>
-                                                            </TooltipContent>
-                                                        </Tooltip>
-                                                    </TooltipProvider>
-                                                </TableCell>
-                                                <TableCell className="text-center">
-                                                    <TooltipProvider>
-                                                        <Tooltip>
-                                                            <TooltipTrigger asChild>
-                                                                <span className="inline-flex cursor-help">
-                                                                    <Badge variant="outline">
-                                                                        <Users className="h-3 w-3 ml-1" />
-                                                                        {club.users_count}
-                                                                    </Badge>
-                                                                </span>
-                                                            </TooltipTrigger>
-                                                            <TooltipContent dir="rtl" className="p-3">
-                                                                <div className="space-y-2">
-                                                                    <p className="font-semibold text-sm border-b pb-1">الموظفين حسب الدور</p>
-                                                                    {club.users_by_role && Object.keys(club.users_by_role).length > 0 ? (
-                                                                        <div className="space-y-1">
-                                                                            {Object.entries(club.users_by_role).map(([role, count]) => (
-                                                                                <div key={role} className="flex justify-between gap-4 text-sm">
-                                                                                    <span className="text-muted-foreground">{roleLabels[role] || role}</span>
-                                                                                    <span className="font-medium">{count}</span>
-                                                                                </div>
-                                                                            ))}
-                                                                        </div>
-                                                                    ) : (
-                                                                        <p className="text-sm text-muted-foreground">لا يوجد موظفين</p>
-                                                                    )}
-                                                                </div>
-                                                            </TooltipContent>
-                                                        </Tooltip>
-                                                    </TooltipProvider>
-                                                </TableCell>
-                                                <TableCell className="text-center">
-                                                    {club.deleted_at ? (
-                                                        <Badge variant="destructive" className="gap-1">
-                                                            <XCircle className="h-3 w-3" />
-                                                            محذوف
-                                                        </Badge>
-                                                    ) : (
-                                                        <Badge
-                                                            variant="default"
-                                                            className="gap-1 bg-emerald-500 hover:bg-emerald-600"
-                                                        >
-                                                            <CheckCircle className="h-3 w-3" />
-                                                            نشط
-                                                        </Badge>
-                                                    )}
-                                                </TableCell>
-                                                <TableCell>
-                                                    <ClubActions club={club} />
-                                                </TableCell>
-                                            </TableRow>
-                                        ))
-                                    )}
-                                </TableBody>
-                            </Table>
-                        </div>
-                    </CardContent>
-                </Card>
+            <div className="flex flex-wrap items-center gap-2">
+                <SearchInput value={search} onValueChange={setSearch} placeholder="ابحث بالاسم أو الموقع" />
+                {STATUS_FILTERS.map((filter) => (
+                    <Chip
+                        key={filter.value}
+                        className="h-11"
+                        active={status === filter.value}
+                        onClick={() => setStatus(filter.value)}
+                    >
+                        {filter.label}
+                    </Chip>
+                ))}
             </div>
+
+            <div className="overflow-hidden rounded-xl border">
+                {visible.length === 0 ? (
+                    <EmptyState
+                        icon={Building2}
+                        title="لا توجد نوادٍ بهذا البحث"
+                        description="غيّر البحث أو الحالة لعرض نوادٍ أخرى."
+                        action={
+                            <Button
+                                variant="outline"
+                                onClick={() => {
+                                    setSearch("");
+                                    setStatus("all");
+                                }}
+                            >
+                                عرض كل النوادي
+                            </Button>
+                        }
+                    />
+                ) : (
+                    <Table>
+                        <TableHeader>
+                            <TableRow>
+                                <TableHead>النادي</TableHead>
+                                <TableHead>الطلاب</TableHead>
+                                <TableHead>الموظفون</TableHead>
+                                <TableHead>الحالة</TableHead>
+                                <TableHead className="w-16">
+                                    <span className="sr-only">الإجراءات</span>
+                                </TableHead>
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                            {visible.map((club) => (
+                                <TableRow key={club.id}>
+                                    <TableCell>
+                                        <div className="flex items-center gap-3">
+                                            <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-subtle text-fg-secondary">
+                                                <Building2 className="h-4 w-4" strokeWidth={1.75} aria-hidden />
+                                            </span>
+                                            <div>
+                                                <div className="whitespace-nowrap font-semibold">{club.name}</div>
+                                                <div className="text-body-xs text-fg-muted">{club.location}</div>
+                                            </div>
+                                        </div>
+                                    </TableCell>
+                                    <TableCell>
+                                        <Breakdown
+                                            count={club.students_count}
+                                            title="الطلاب حسب الفئة"
+                                            empty="لا يوجد طلاب"
+                                            rows={Object.entries(club.students_by_category ?? {})}
+                                        />
+                                    </TableCell>
+                                    <TableCell>
+                                        <Breakdown
+                                            count={club.users_count}
+                                            title="الموظفون حسب الدور"
+                                            empty="لا يوجد موظفون"
+                                            rows={Object.entries(club.users_by_role ?? {}).map(([role, count]) => [
+                                                roleLabel(role),
+                                                count,
+                                            ])}
+                                        />
+                                    </TableCell>
+                                    <TableCell>
+                                        <Badge dot variant={club.deleted_at ? "destructive" : "success"}>
+                                            {club.deleted_at ? "محذوف" : "نشط"}
+                                        </Badge>
+                                    </TableCell>
+                                    <TableCell>
+                                        <ClubActions club={club} />
+                                    </TableCell>
+                                </TableRow>
+                            ))}
+                        </TableBody>
+                    </Table>
+                )}
+            </div>
+            <p className="text-center text-body-xs text-fg-muted">
+                عرض {visible.length} من {clubs.length}
+            </p>
         </DashboardLayout>
     );
 }
 
-function ClubActions({ club }: { club: Club }) {
-    const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-    const [restoreDialogOpen, setRestoreDialogOpen] = useState(false);
+/** A count that opens its details. */
+function Breakdown({
+    count,
+    title,
+    empty,
+    rows,
+}: {
+    count: number;
+    title: string;
+    empty: string;
+    rows: [ReactNode, number][];
+}) {
+    return (
+        <Popover>
+            <PopoverTrigger asChild>
+                <Button
+                    variant="ghost"
+                    size="sm"
+                    className="-ms-3 font-display text-num-sm font-medium"
+                    aria-label={`${title}: ${count}`}
+                >
+                    {count}
+                </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-64" align="start">
+                <p className="mb-2 text-sm font-semibold">{title}</p>
+                {rows.length === 0 ? (
+                    <p className="text-body-sm text-fg-muted">{empty}</p>
+                ) : (
+                    <dl className="flex flex-col gap-1.5 text-body-sm">
+                        {rows.map(([label, value], index) => (
+                            <div key={index} className="flex justify-between gap-4">
+                                <dt className="text-fg-muted">{label}</dt>
+                                <dd className="font-medium">{value}</dd>
+                            </div>
+                        ))}
+                    </dl>
+                )}
+            </PopoverContent>
+        </Popover>
+    );
+}
 
-    const hasStudents = club.students_count > 0;
+function ClubActions({ club }: { club: Club }) {
+    const [confirming, setConfirming] = useState<"delete" | "restore" | null>(null);
+    const [processing, setProcessing] = useState(false);
+
+    const options = {
+        preserveState: false,
+        onStart: () => setProcessing(true),
+        onFinish: () => setProcessing(false),
+    };
+
+    const askDelete = () => {
+        if (club.students_count > 0) {
+            toast.error("لا يمكن حذف النادي لأنه يحتوي على طلاب");
+            return;
+        }
+        setConfirming("delete");
+    };
 
     return (
         <>
-            <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-                <Dialog open={restoreDialogOpen} onOpenChange={setRestoreDialogOpen}>
-                    <DropdownMenu dir="rtl">
-                        <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" className="h-8 w-8 p-0">
-                                <span className="sr-only">فتح القائمة</span>
-                                <MoreHorizontal className="h-4 w-4" />
-                            </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                            <DropdownMenuItem asChild>
-                                <Link
-                                    href={`/clubs/${club.id}/edit`}
-                                    className="flex items-center gap-2 cursor-pointer"
-                                >
-                                    <Pencil className="h-4 w-4" />
-                                    تعديل
-                                </Link>
-                            </DropdownMenuItem>
-
-                            <DropdownMenuItem asChild>
-                                <Link
-                                    href={`/clubs/${club.id}/sessions-config`}
-                                    className="flex items-center gap-2 cursor-pointer"
-                                >
-                                    <Calendar className="h-4 w-4" />
-                                    إعدادات الفئات
-                                </Link>
-                            </DropdownMenuItem>
-
-                            {/* Groups Management Link */}
-                            {!club.deleted_at && (
-                                <DropdownMenuItem asChild>
-                                    <Link
-                                        href={route("groups.clubGroups", { club: club.id })}
-                                        className="flex items-center gap-2 cursor-pointer"
-                                    >
-                                        <UsersRound className="h-4 w-4" />
-                                        إدارة الأفواج
-                                    </Link>
-                                </DropdownMenuItem>
-                            )}
-
-                            <DropdownMenuSeparator />
-
-                            {club.deleted_at ? (
-                                <DropdownMenuItem
-                                    onClick={() => setRestoreDialogOpen(true)}
-                                    className="flex items-center gap-2 cursor-pointer text-emerald-600 focus:text-emerald-600"
-                                >
-                                    <RotateCcw className="h-4 w-4" />
-                                    استعادة
-                                </DropdownMenuItem>
-                            ) : (
-                                <DropdownMenuItem
-                                    onClick={() => {
-                                        if (hasStudents) {
-                                            toast.error("لا يمكن حذف النادي لأنه يحتوي على طلاب");
-                                            return;
-                                        }
-                                        setDeleteDialogOpen(true);
-                                    }}
-                                    className={`flex items-center gap-2 cursor-pointer ${
-                                        hasStudents
-                                            ? "text-muted-foreground opacity-50"
-                                            : "text-red-600 focus:text-red-600"
-                                    }`}
-                                >
-                                    <Trash2 className="h-4 w-4" />
-                                    حذف
-                                </DropdownMenuItem>
-                            )}
-                        </DropdownMenuContent>
-                    </DropdownMenu>
-
-                    {/* Restore Dialog */}
-                    <DialogContent dir="rtl">
-                        <DialogHeader>
-                            <DialogTitle>استعادة النادي</DialogTitle>
-                            <DialogDescription>
-                                هل أنت متأكد من استعادة نادي{" "}
-                                <span className="font-semibold">{club.name}</span>؟
-                            </DialogDescription>
-                        </DialogHeader>
-                        <DialogFooter className="gap-2 sm:gap-0">
-                            <DialogClose asChild>
-                                <Button variant="outline">إلغاء</Button>
-                            </DialogClose>
-                            <Link
-                                href={`/clubs/${club.id}/restore`}
-                                method="post"
-                                as="button"
-                                preserveState={false}
-                                className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 bg-emerald-500 text-white hover:bg-emerald-600 h-9 px-4 py-2"
-                            >
-                                <RotateCcw className="h-4 w-4" />
-                                استعادة
+            <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                    <Button variant="ghost" size="icon" className="size-9" aria-label={`إجراءات ${club.name}`}>
+                        <MoreHorizontal className="h-4 w-4" />
+                    </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                    <DropdownMenuItem asChild>
+                        <Link href={route("clubs.edit", club.id)}>
+                            <Pencil className="h-4 w-4 text-fg-muted" />
+                            تعديل
+                        </Link>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem asChild>
+                        <Link href={route("clubs.sessions-config.edit", club.id)}>
+                            <SlidersHorizontal className="h-4 w-4 text-fg-muted" />
+                            إعدادات الفئات
+                        </Link>
+                    </DropdownMenuItem>
+                    {!club.deleted_at && (
+                        <DropdownMenuItem asChild>
+                            <Link href={route("groups.clubGroups", { club: club.id })}>
+                                <UsersRound className="h-4 w-4 text-fg-muted" />
+                                إدارة الأفواج
                             </Link>
-                        </DialogFooter>
-                    </DialogContent>
-                </Dialog>
-
-                {/* Delete Dialog */}
-                <DialogContent dir="rtl">
-                    <DialogHeader>
-                        <DialogTitle>حذف النادي</DialogTitle>
-                        <DialogDescription>
-                            هل أنت متأكد من حذف نادي{" "}
-                            <span className="font-semibold">{club.name}</span>؟ يمكنك
-                            استعادته لاحقاً.
-                        </DialogDescription>
-                    </DialogHeader>
-                    <DialogFooter className="gap-2 sm:gap-0">
-                        <DialogClose asChild>
-                            <Button variant="outline">إلغاء</Button>
-                        </DialogClose>
-                        <Link
-                            href={`/clubs/${club.id}`}
-                            method="delete"
-                            as="button"
-                            preserveState={false}
-                            className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 bg-destructive text-destructive-foreground hover:bg-destructive/90 h-9 px-4 py-2"
+                        </DropdownMenuItem>
+                    )}
+                    <DropdownMenuSeparator />
+                    {club.deleted_at ? (
+                        <DropdownMenuItem onSelect={() => setConfirming("restore")}>
+                            <RotateCcw className="h-4 w-4 text-fg-muted" />
+                            استعادة
+                        </DropdownMenuItem>
+                    ) : (
+                        <DropdownMenuItem
+                            onSelect={askDelete}
+                            className={
+                                club.students_count > 0
+                                    ? "text-disabled-foreground focus:text-disabled-foreground"
+                                    : "text-danger-fg focus:text-danger-fg"
+                            }
                         >
                             <Trash2 className="h-4 w-4" />
                             حذف
-                        </Link>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
+                        </DropdownMenuItem>
+                    )}
+                </DropdownMenuContent>
+            </DropdownMenu>
+
+            <ConfirmDialog
+                open={confirming === "restore"}
+                onOpenChange={() => setConfirming(null)}
+                title={`استعادة نادي ${club.name}؟`}
+                description="يعود النادي إلى القائمة بحالة نشط."
+                confirmLabel="استعادة"
+                onConfirm={() => router.post(route("clubs.restore", club.id), {}, options)}
+                processing={processing}
+            />
+            <ConfirmDialog
+                open={confirming === "delete"}
+                onOpenChange={() => setConfirming(null)}
+                title={`حذف نادي ${club.name}؟`}
+                description="يمكنك استعادته لاحقًا من قائمة النوادي المحذوفة."
+                confirmLabel="حذف"
+                onConfirm={() => router.delete(route("clubs.destroy", club.id), options)}
+                processing={processing}
+                destructive
+            />
         </>
     );
 }

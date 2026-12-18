@@ -60,10 +60,9 @@ export function Map({
             zoomControl={false}
             scrollWheelZoom
             className={cn(
-                // shadcn-aligned container styling
-                "h-80 w-full rounded-lg border bg-muted shadow-sm overflow-hidden",
+                "h-80 w-full overflow-hidden rounded-xl border bg-muted",
                 "[&_.leaflet-control]:!font-sans",
-                // zoom buttons — small rounded shadcn-style outline buttons
+                // zoom buttons
                 "[&_.leaflet-control-zoom]:!border-0 [&_.leaflet-control-zoom]:!shadow-none [&_.leaflet-control-zoom]:!rounded-md",
                 "[&_.leaflet-control-zoom_a]:!bg-background [&_.leaflet-control-zoom_a]:!text-foreground",
                 "[&_.leaflet-control-zoom_a]:!border [&_.leaflet-control-zoom_a]:!border-border",
@@ -71,15 +70,15 @@ export function Map({
                 "[&_.leaflet-control-zoom_a]:!leading-8 [&_.leaflet-control-zoom_a]:!text-base",
                 "[&_.leaflet-control-zoom_a:first-child]:!rounded-t-md [&_.leaflet-control-zoom_a:last-child]:!rounded-b-md",
                 "[&_.leaflet-control-zoom_a:hover]:!bg-muted",
-                // popup styling — match shadcn popover
+                // popup
                 "[&_.leaflet-popup-content-wrapper]:!bg-popover [&_.leaflet-popup-content-wrapper]:!text-popover-foreground",
-                "[&_.leaflet-popup-content-wrapper]:!rounded-md [&_.leaflet-popup-content-wrapper]:!shadow-md",
+                "[&_.leaflet-popup-content-wrapper]:!rounded-md [&_.leaflet-popup-content-wrapper]:!shadow-float",
                 "[&_.leaflet-popup-content-wrapper]:!border [&_.leaflet-popup-content-wrapper]:!border-border",
                 "[&_.leaflet-popup-tip]:!bg-popover [&_.leaflet-popup-tip]:!shadow-none",
                 "[&_.leaflet-popup-content]:!my-2 [&_.leaflet-popup-content]:!mx-3 [&_.leaflet-popup-content]:!text-sm",
                 "[&_.leaflet-popup-close-button]:!text-muted-foreground [&_.leaflet-popup-close-button:hover]:!text-foreground",
-                // attribution bar — quieter
-                "[&_.leaflet-control-attribution]:!bg-background/80 [&_.leaflet-control-attribution]:!text-[10px] [&_.leaflet-control-attribution]:!px-1.5",
+                // attribution bar
+                "[&_.leaflet-control-attribution]:!bg-background/90 [&_.leaflet-control-attribution]:!text-fg-muted [&_.leaflet-control-attribution_a]:!text-foreground [&_.leaflet-control-attribution]:!text-[10px] [&_.leaflet-control-attribution]:!px-1.5",
                 className,
             )}
         >

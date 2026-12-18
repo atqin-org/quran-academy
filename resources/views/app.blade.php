@@ -12,13 +12,19 @@
     <link rel="icon" type="image/svg+xml" href="/images/athar-logo-dark.svg" media="(prefers-color-scheme: dark)">
 
     <!-- Fonts -->
-    <link rel="preconnect" href="https://fonts.bunny.net">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.bunny.net/css?family=figtree:400,500,600&display=swap" rel="stylesheet" />
     <link
-        href="https://fonts.googleapis.com/css2?family=Amiri+Quran&family=IBM+Plex+Sans+Arabic:wght@400;700&family=Alexandria:wght@400;700&display=swap"
+        href="https://fonts.googleapis.com/css2?family=Amiri+Quran&family=IBM+Plex+Mono&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Noto+Naskh+Arabic:wght@500;700&display=swap"
         rel="stylesheet">
+    {{-- Sets the saved theme before the first paint; next-themes takes over once the app loads. --}}
+    <script>
+        (() => {
+            const theme = localStorage.getItem('theme') ?? 'system';
+            const dark = theme === 'dark' || (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+            document.documentElement.classList.toggle('dark', dark);
+        })();
+    </script>
     <!-- Scripts -->
     @routes
     @viteReactRefresh

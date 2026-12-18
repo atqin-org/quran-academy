@@ -1,61 +1,48 @@
-import { Head } from "@inertiajs/react";
-import { BackupSettings, DatabaseBackup, PageProps } from "@/types";
-import DashboardLayout from "@/Layouts/DashboardLayout";
-import {
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
-} from "@/Components/ui/table";
-import {
-    Card,
-    CardContent,
-    CardDescription,
-    CardHeader,
-    CardTitle,
-} from "@/Components/ui/card";
-import { Button } from "@/Components/ui/button";
-import { Input } from "@/Components/ui/input";
-import { Label } from "@/Components/ui/label";
-import { Switch } from "@/Components/ui/switch";
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from "@/Components/ui/select";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/Components/ui/tabs";
-import axios from "axios";
 import { useEffect, useState } from "react";
-import {
-    CloudDownload,
-    Database,
-    FileArchive,
-    Loader2,
-    RefreshCw,
-    Save,
-    Settings,
-    Trash2,
-} from "lucide-react";
-import {
-    Tooltip,
-    TooltipContent,
-    TooltipProvider,
-    TooltipTrigger,
-} from "@/Components/ui/tooltip";
+import { Head } from "@inertiajs/react";
+import axios from "axios";
 import { formatDistanceToNow } from "date-fns";
-import { ar } from "date-fns/locale";
+import { arDZ } from "date-fns/locale";
+import { Download, FileArchive, Loader2, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import ConfirmDialog from "@/Components/shared/ConfirmDialog";
+import DigitsInput from "@/Components/shared/DigitsInput";
+import EmptyState from "@/Components/shared/EmptyState";
+import Field from "@/Components/shared/Field";
+import PageHeader from "@/Components/shared/PageHeader";
+import SectionCard from "@/Components/shared/SectionCard";
+import Segmented from "@/Components/shared/Segmented";
+import { Badge } from "@/Components/ui/badge";
+import { Button } from "@/Components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/Components/ui/select";
+import { Skeleton } from "@/Components/ui/skeleton";
+import { Switch } from "@/Components/ui/switch";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/Components/ui/table";
+import DashboardLayout from "@/Layouts/DashboardLayout";
+import { BackupSettings, DatabaseBackup, PageProps } from "@/types";
+
+type Frequency = BackupSettings["schedule_frequency"];
+
+const FREQUENCIES: { value: Frequency; label: string; note: string }[] = [
+    { value: "hourly", label: "كل ساعة", note: "سيتم النسخ عند هذه الدقيقة من كل ساعة." },
+    { value: "daily", label: "يوميًا", note: "سيتم النسخ يوميًا في الوقت المحدد." },
+    { value: "weekly", label: "أسبوعيًا", note: "سيتم النسخ أسبوعيًا في اليوم والوقت المحددين." },
+    { value: "monthly", label: "شهريًا", note: "سيتم النسخ شهريًا في اليوم والوقت المحددين." },
+];
+
+const WEEK_DAYS = ["الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+const pad = (value: number) => String(value).padStart(2, "0");
+const range = (length: number, from = 0) => Array.from({ length }, (_, index) => index + from);
+const errorMessage = (error: unknown, fallback: string) =>
+    (axios.isAxiosError(error) && error.response?.data?.message) || fallback;
 
 export default function BackupDatabase({ auth }: PageProps) {
+    const [view, setView] = useState("backups");
     const [backups, setBackups] = useState<DatabaseBackup[]>([]);
-    const [isBackingUp, setIsBackingUp] = useState(false);
     const [isLoading, setIsLoading] = useState(true);
-
-    // Settings state
+    const [isBackingUp, setIsBackingUp] = useState(false);
+    const [isSaving, setIsSaving] = useState(false);
+    const [toDelete, setToDelete] = useState<DatabaseBackup | null>(null);
     const [settings, setSettings] = useState<BackupSettings>({
         schedule_enabled: false,
         schedule_frequency: "daily",
@@ -66,550 +53,331 @@ export default function BackupDatabase({ auth }: PageProps) {
         max_backups: 10,
         retention_days: 14,
     });
-    const [isSavingSettings, setIsSavingSettings] = useState(false);
 
-    // Load backups
+    const set = <K extends keyof BackupSettings>(key: K, value: BackupSettings[K]) =>
+        setSettings((previous) => ({ ...previous, [key]: value }));
+
     const loadBackups = () => {
         setIsLoading(true);
         axios
             .get("/backup")
-            .then((response) => {
-                setBackups(response.data);
-            })
-            .catch((error) => {
-                toast.error(
-                    error.response?.data?.message ||
-                        "فشل في تحميل النسخ الاحتياطية"
-                );
-            })
-            .finally(() => {
-                setIsLoading(false);
-            });
-    };
-
-    // Load settings
-    const loadSettings = () => {
-        axios
-            .get("/backup/settings")
-            .then((response) => {
-                setSettings(response.data);
-            })
-            .catch((error) => {
-                toast.error(
-                    error.response?.data?.message ||
-                        "فشل في تحميل إعدادات النسخ الاحتياطي"
-                );
-            });
+            .then(({ data }) => setBackups(data))
+            .catch((error) => toast.error(errorMessage(error, "فشل في تحميل النسخ الاحتياطية")))
+            .finally(() => setIsLoading(false));
     };
 
     useEffect(() => {
         loadBackups();
-        loadSettings();
+        axios
+            .get("/backup/settings")
+            .then(({ data }) => setSettings(data))
+            .catch((error) => toast.error(errorMessage(error, "فشل في تحميل إعدادات النسخ الاحتياطي")));
     }, []);
 
-    // Create backup
-    const backup = () => {
+    const create = () => {
         setIsBackingUp(true);
         axios
             .post("/backup")
-            .then((response) => {
-                toast.success(
-                    response.data?.message || "تم بدء عملية النسخ الاحتياطي"
-                );
-                // Reload backups after a delay to allow the job to complete
+            .then(({ data }) => {
+                toast.success(data?.message || "تم بدء عملية النسخ الاحتياطي");
+                // The job runs in the queue; give it time before reading the list again.
                 setTimeout(loadBackups, 3000);
             })
-            .catch((error) => {
-                toast.error(
-                    error.response?.data?.message ||
-                        "فشل في إنشاء النسخة الاحتياطية"
-                );
-            })
-            .finally(() => {
-                setIsBackingUp(false);
-            });
+            .catch((error) => toast.error(errorMessage(error, "فشل في إنشاء النسخة الاحتياطية")))
+            .finally(() => setIsBackingUp(false));
     };
 
-    // Download backup
-    const download = (path: string) => {
-        window.location.href = `/backup/download/${encodeURIComponent(path)}`;
-    };
-
-    // Delete backup
-    const deleteBackup = (id: number) => {
+    const destroy = () => {
+        if (!toDelete) {
+            return;
+        }
+        const { id } = toDelete;
+        setToDelete(null);
         axios
             .delete("/backup", { data: { id } })
-            .then((response) => {
-                toast.success(
-                    response.data?.message || "تم حذف النسخة الاحتياطية"
-                );
-                setBackups((prev) => prev.filter((b) => b.id !== id));
+            .then(({ data }) => {
+                toast.success(data?.message || "تم حذف النسخة الاحتياطية");
+                setBackups((previous) => previous.filter((backup) => backup.id !== id));
             })
-            .catch((error) => {
-                toast.error(
-                    error.response?.data?.message ||
-                        "فشل في حذف النسخة الاحتياطية"
-                );
-            });
+            .catch((error) => toast.error(errorMessage(error, "فشل في حذف النسخة الاحتياطية")));
     };
 
-    // Save settings
-    const saveSettings = () => {
-        setIsSavingSettings(true);
+    const save = () => {
+        setIsSaving(true);
         axios
             .put("/backup/settings", settings)
-            .then((response) => {
-                toast.success(response.data?.message || "تم حفظ الإعدادات");
-            })
-            .catch((error) => {
-                toast.error(
-                    error.response?.data?.message || "فشل في حفظ الإعدادات"
-                );
-            })
-            .finally(() => {
-                setIsSavingSettings(false);
-            });
+            .then(({ data }) => toast.success(data?.message || "تم حفظ الإعدادات"))
+            .catch((error) => toast.error(errorMessage(error, "فشل في حفظ الإعدادات")))
+            .finally(() => setIsSaving(false));
     };
 
-    const frequencyLabels: Record<string, string> = {
-        hourly: "كل ساعة",
-        daily: "يومياً",
-        weekly: "أسبوعياً",
-        monthly: "شهرياً",
-    };
+    const scheduled = settings.schedule_enabled;
+    const frequency = settings.schedule_frequency;
 
     return (
         <DashboardLayout user={auth.user}>
             <Head title="النسخ الاحتياطي" />
+            <PageHeader
+                title="النسخ الاحتياطي"
+                description="أنشئ نسخًا من قاعدة البيانات ونزّلها، وحدّد النسخ التلقائي."
+                actions={
+                    <Button onClick={create} disabled={isBackingUp}>
+                        {isBackingUp ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+                        {isBackingUp ? "جارٍ النسخ..." : "إنشاء نسخة"}
+                    </Button>
+                }
+            />
 
-            <div className="flex flex-col gap-4 w-full overflow-y-scroll scroll-smooth py-4">
-                <Card className="relative h-fit w-full overflow-hidden">
-                    <CardHeader>
-                        <CardTitle className="flex items-center justify-between text-2xl font-bold">
-                            <span>النسخ الاحتياطية لقاعدة البيانات</span>
-                            <Database className="size-7" />
-                        </CardTitle>
-                        <CardDescription>
-                            يمكنك هنا إنشاء نسخ احتياطية لقاعدة البيانات الخاصة
-                            بالنظام وتحميلها وإدارة إعدادات النسخ الاحتياطي التلقائي.
-                        </CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                        <Tabs defaultValue="backups" className="w-full">
-                            <TabsList className="grid w-full grid-cols-2 mb-4">
-                                <TabsTrigger
-                                    value="backups"
-                                    className="flex items-center gap-2"
-                                >
-                                    <FileArchive className="size-4" />
-                                    النسخ الاحتياطية
-                                </TabsTrigger>
-                                <TabsTrigger
-                                    value="settings"
-                                    className="flex items-center gap-2"
-                                >
-                                    <Settings className="size-4" />
-                                    الإعدادات
-                                </TabsTrigger>
-                            </TabsList>
-
-                            {/* Backups Tab */}
-                            <TabsContent value="backups" className="space-y-4">
-                                <div className="flex items-center gap-2">
-                                    <Button
-                                        onClick={backup}
-                                        disabled={isBackingUp}
-                                        className="flex items-center gap-2"
-                                    >
-                                        {isBackingUp ? (
-                                            <Loader2 className="size-4 animate-spin" />
-                                        ) : (
-                                            <Save className="size-4" />
-                                        )}
-                                        {isBackingUp
-                                            ? "جاري النسخ..."
-                                            : "إنشاء نسخة احتياطية"}
-                                    </Button>
-                                    <Button
-                                        variant="outline"
-                                        onClick={loadBackups}
-                                        disabled={isLoading}
-                                    >
-                                        <RefreshCw
-                                            className={`size-4 ${isLoading ? "animate-spin" : ""}`}
-                                        />
-                                    </Button>
-                                </div>
-
-                                {isLoading ? (
-                                    <div className="flex items-center justify-center py-8">
-                                        <Loader2 className="size-8 animate-spin text-muted-foreground" />
-                                    </div>
-                                ) : backups.length > 0 ? (
-                                    <Table>
-                                        <TableHeader>
-                                            <TableRow>
-                                                <TableHead className="text-center">
-                                                    الملف
-                                                </TableHead>
-                                                <TableHead className="text-center hidden sm:table-cell">
-                                                    الحجم
-                                                </TableHead>
-                                                <TableHead className="text-center hidden sm:table-cell">
-                                                    النوع
-                                                </TableHead>
-                                                <TableHead className="text-center hidden sm:table-cell">
-                                                    تاريخ الإنشاء
-                                                </TableHead>
-                                                <TableHead className="text-center">
-                                                    الإجراءات
-                                                </TableHead>
-                                            </TableRow>
-                                        </TableHeader>
-                                        <TableBody>
-                                            {backups.map((backup) => (
-                                                <TableRow key={backup.id}>
-                                                    <TableCell>
-                                                        <div className="flex items-center gap-2 font-mono text-sm">
-                                                            <FileArchive className="size-4 text-muted-foreground" />
-                                                            <span className="truncate max-w-[150px]">
-                                                                {backup.path}
-                                                            </span>
-                                                        </div>
-                                                    </TableCell>
-                                                    <TableCell className="text-center hidden sm:table-cell">
-                                                        <span className="text-sm text-muted-foreground">
-                                                            {backup.formatted_size}
-                                                        </span>
-                                                    </TableCell>
-                                                    <TableCell className="text-center hidden sm:table-cell">
-                                                        <span
-                                                            className={`text-xs px-2 py-1 rounded-full ${
-                                                                backup.is_scheduled
-                                                                    ? "bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300"
-                                                                    : "bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300"
-                                                            }`}
-                                                        >
-                                                            {backup.is_scheduled
-                                                                ? "تلقائي"
-                                                                : "يدوي"}
-                                                        </span>
-                                                    </TableCell>
-                                                    <TableCell className="text-center hidden sm:table-cell">
-                                                        <TooltipProvider>
-                                                            <Tooltip>
-                                                                <TooltipTrigger
-                                                                    asChild
-                                                                >
-                                                                    <span className="text-sm">
-                                                                        {formatDistanceToNow(
-                                                                            new Date(
-                                                                                backup.created_at
-                                                                            ),
-                                                                            {
-                                                                                locale: ar,
-                                                                                addSuffix:
-                                                                                    true,
-                                                                            }
-                                                                        )}
-                                                                    </span>
-                                                                </TooltipTrigger>
-                                                                <TooltipContent>
-                                                                    {
-                                                                        backup.created_at
-                                                                    }
-                                                                </TooltipContent>
-                                                            </Tooltip>
-                                                        </TooltipProvider>
-                                                    </TableCell>
-                                                    <TableCell>
-                                                        <div className="flex justify-end gap-1">
-                                                            <TooltipProvider>
-                                                                <Tooltip>
-                                                                    <TooltipTrigger
-                                                                        asChild
-                                                                    >
-                                                                        <Button
-                                                                            variant="outline"
-                                                                            size="icon"
-                                                                            onClick={() =>
-                                                                                download(
-                                                                                    backup.path
-                                                                                )
-                                                                            }
-                                                                        >
-                                                                            <CloudDownload className="size-4" />
-                                                                        </Button>
-                                                                    </TooltipTrigger>
-                                                                    <TooltipContent>
-                                                                        تحميل
-                                                                    </TooltipContent>
-                                                                </Tooltip>
-                                                            </TooltipProvider>
-
-                                                            <TooltipProvider>
-                                                                <Tooltip>
-                                                                    <TooltipTrigger
-                                                                        asChild
-                                                                    >
-                                                                        <Button
-                                                                            variant="destructive"
-                                                                            size="icon"
-                                                                            onClick={() =>
-                                                                                deleteBackup(
-                                                                                    backup.id
-                                                                                )
-                                                                            }
-                                                                        >
-                                                                            <Trash2 className="size-4" />
-                                                                        </Button>
-                                                                    </TooltipTrigger>
-                                                                    <TooltipContent>
-                                                                        حذف
-                                                                    </TooltipContent>
-                                                                </Tooltip>
-                                                            </TooltipProvider>
-                                                        </div>
-                                                    </TableCell>
-                                                </TableRow>
-                                            ))}
-                                        </TableBody>
-                                    </Table>
-                                ) : (
-                                    <div className="rounded-lg border border-dashed p-8 text-center">
-                                        <FileArchive className="mx-auto size-12 text-muted-foreground" />
-                                        <p className="mt-2 text-sm text-muted-foreground">
-                                            لم يتم إنشاء أي نسخ احتياطية حتى
-                                            الآن.
-                                        </p>
-                                    </div>
-                                )}
-                            </TabsContent>
-
-                            {/* Settings Tab */}
-                            <TabsContent value="settings" className="space-y-4">
-                                {/* Enable Scheduled Backups */}
-                                <div className="flex items-center justify-between rounded-lg border p-3">
-                                    <div className="space-y-0.5">
-                                        <Label className="text-base">النسخ الاحتياطي التلقائي</Label>
-                                        <p className="text-sm text-muted-foreground">
-                                            تفعيل النسخ الاحتياطي التلقائي حسب الجدول المحدد
-                                        </p>
-                                    </div>
-                                    <Switch
-                                        checked={settings.schedule_enabled}
-                                        onCheckedChange={(checked) =>
-                                            setSettings((prev) => ({
-                                                ...prev,
-                                                schedule_enabled: checked,
-                                            }))
-                                        }
-                                    />
-                                </div>
-
-                                {/* Schedule Settings Grid */}
-                                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-                                    {/* Frequency */}
-                                    <div className="grid gap-1">
-                                        <Label htmlFor="frequency" className="text-sm">التكرار</Label>
-                                        <Select
-                                            value={settings.schedule_frequency}
-                                            onValueChange={(value) =>
-                                                setSettings((prev) => ({
-                                                    ...prev,
-                                                    schedule_frequency: value as BackupSettings["schedule_frequency"],
-                                                }))
-                                            }
-                                            disabled={!settings.schedule_enabled}
-                                        >
-                                            <SelectTrigger>
-                                                <SelectValue />
-                                            </SelectTrigger>
-                                            <SelectContent>
-                                                {Object.entries(frequencyLabels).map(([value, label]) => (
-                                                    <SelectItem key={value} value={value}>{label}</SelectItem>
-                                                ))}
-                                            </SelectContent>
-                                        </Select>
-                                    </div>
-
-                                    {/* Monthly: Day of Month */}
-                                    {settings.schedule_frequency === "monthly" && (
-                                        <div className="grid gap-1">
-                                            <Label htmlFor="day_of_month" className="text-sm">يوم الشهر</Label>
-                                            <Select
-                                                value={String(settings.schedule_day_of_month)}
-                                                onValueChange={(value) =>
-                                                    setSettings((prev) => ({
-                                                        ...prev,
-                                                        schedule_day_of_month: parseInt(value),
-                                                    }))
-                                                }
-                                                disabled={!settings.schedule_enabled}
-                                            >
-                                                <SelectTrigger>
-                                                    <SelectValue />
-                                                </SelectTrigger>
-                                                <SelectContent>
-                                                    {Array.from({ length: 28 }, (_, i) => i + 1).map((day) => (
-                                                        <SelectItem key={day} value={String(day)}>{day}</SelectItem>
-                                                    ))}
-                                                </SelectContent>
-                                            </Select>
-                                        </div>
-                                    )}
-
-                                    {/* Weekly: Day of Week */}
-                                    {settings.schedule_frequency === "weekly" && (
-                                        <div className="grid gap-1">
-                                            <Label htmlFor="day_of_week" className="text-sm">يوم الأسبوع</Label>
-                                            <Select
-                                                value={String(settings.schedule_day_of_week)}
-                                                onValueChange={(value) =>
-                                                    setSettings((prev) => ({
-                                                        ...prev,
-                                                        schedule_day_of_week: parseInt(value),
-                                                    }))
-                                                }
-                                                disabled={!settings.schedule_enabled}
-                                            >
-                                                <SelectTrigger>
-                                                    <SelectValue />
-                                                </SelectTrigger>
-                                                <SelectContent>
-                                                    <SelectItem value="0">الأحد</SelectItem>
-                                                    <SelectItem value="1">الإثنين</SelectItem>
-                                                    <SelectItem value="2">الثلاثاء</SelectItem>
-                                                    <SelectItem value="3">الأربعاء</SelectItem>
-                                                    <SelectItem value="4">الخميس</SelectItem>
-                                                    <SelectItem value="5">الجمعة</SelectItem>
-                                                    <SelectItem value="6">السبت</SelectItem>
-                                                </SelectContent>
-                                            </Select>
-                                        </div>
-                                    )}
-
-                                    {/* Daily, Weekly, Monthly: Hour */}
-                                    {settings.schedule_frequency !== "hourly" && (
-                                        <div className="grid gap-1">
-                                            <Label htmlFor="hour" className="text-sm">الساعة</Label>
-                                            <Select
-                                                value={String(settings.schedule_hour)}
-                                                onValueChange={(value) =>
-                                                    setSettings((prev) => ({
-                                                        ...prev,
-                                                        schedule_hour: parseInt(value),
-                                                    }))
-                                                }
-                                                disabled={!settings.schedule_enabled}
-                                            >
-                                                <SelectTrigger>
-                                                    <SelectValue />
-                                                </SelectTrigger>
-                                                <SelectContent>
-                                                    {Array.from({ length: 24 }, (_, i) => i).map((hour) => (
-                                                        <SelectItem key={hour} value={String(hour)}>
-                                                            {hour.toString().padStart(2, "0")}:00
-                                                        </SelectItem>
-                                                    ))}
-                                                </SelectContent>
-                                            </Select>
-                                        </div>
-                                    )}
-
-                                    {/* Minute */}
-                                    <div className="grid gap-1">
-                                        <Label htmlFor="minute" className="text-sm">الدقيقة</Label>
-                                        <Select
-                                            value={String(settings.schedule_minute)}
-                                            onValueChange={(value) =>
-                                                setSettings((prev) => ({
-                                                    ...prev,
-                                                    schedule_minute: parseInt(value),
-                                                }))
-                                            }
-                                            disabled={!settings.schedule_enabled}
-                                        >
-                                            <SelectTrigger>
-                                                <SelectValue />
-                                            </SelectTrigger>
-                                            <SelectContent>
-                                                {Array.from({ length: 60 }, (_, i) => i).map((minute) => (
-                                                    <SelectItem key={minute} value={String(minute)}>
-                                                        :{minute.toString().padStart(2, "0")}
-                                                    </SelectItem>
-                                                ))}
-                                            </SelectContent>
-                                        </Select>
-                                    </div>
-                                </div>
-
-                                {/* Schedule Description */}
-                                <p className="text-xs text-muted-foreground">
-                                    {settings.schedule_frequency === "hourly" && "سيتم النسخ عند هذه الدقيقة من كل ساعة"}
-                                    {settings.schedule_frequency === "daily" && "سيتم النسخ يومياً في الوقت المحدد"}
-                                    {settings.schedule_frequency === "weekly" && "سيتم النسخ أسبوعياً في اليوم والوقت المحددين"}
-                                    {settings.schedule_frequency === "monthly" && "سيتم النسخ شهرياً في اليوم والوقت المحددين"}
-                                </p>
-
-                                {/* Retention Settings Grid */}
-                                <div className="grid grid-cols-2 gap-3">
-                                    {/* Max Backups */}
-                                    <div className="grid gap-1">
-                                        <Label htmlFor="max_backups" className="text-sm">الحد الأقصى للنسخ</Label>
-                                        <Input
-                                            id="max_backups"
-                                            type="number"
-                                            min={1}
-                                            max={100}
-                                            value={settings.max_backups}
-                                            onChange={(e) =>
-                                                setSettings((prev) => ({
-                                                    ...prev,
-                                                    max_backups: parseInt(e.target.value),
-                                                }))
-                                            }
-                                        />
-                                        <p className="text-xs text-muted-foreground">سيتم حذف النسخ القديمة عند تجاوز هذا العدد</p>
-                                    </div>
-
-                                    {/* Retention Days */}
-                                    <div className="grid gap-1">
-                                        <Label htmlFor="retention_days" className="text-sm">مدة الاحتفاظ (أيام)</Label>
-                                        <Input
-                                            id="retention_days"
-                                            type="number"
-                                            min={1}
-                                            max={365}
-                                            value={settings.retention_days}
-                                            onChange={(e) =>
-                                                setSettings((prev) => ({
-                                                    ...prev,
-                                                    retention_days: parseInt(e.target.value),
-                                                }))
-                                            }
-                                        />
-                                        <p className="text-xs text-muted-foreground">سيتم حذف النسخ الأقدم من هذه المدة</p>
-                                    </div>
-                                </div>
-
-                                <Button
-                                    onClick={saveSettings}
-                                    disabled={isSavingSettings}
-                                    className="mt-2"
-                                >
-                                    {isSavingSettings ? (
-                                        <Loader2 className="size-4 animate-spin ml-2" />
-                                    ) : (
-                                        <Save className="size-4 ml-2" />
-                                    )}
-                                    حفظ الإعدادات
-                                </Button>
-                            </TabsContent>
-                        </Tabs>
-                    </CardContent>
-                </Card>
+            <div className="flex items-center justify-between gap-3">
+                <Segmented
+                    label="عرض"
+                    value={view}
+                    onValueChange={setView}
+                    options={[
+                        { value: "backups", label: "النسخ" },
+                        { value: "settings", label: "الإعدادات" },
+                    ]}
+                    className="sm:w-72"
+                />
+                {view === "backups" && (
+                    <Button
+                        variant="outline"
+                        size="icon"
+                        onClick={loadBackups}
+                        disabled={isLoading}
+                        aria-label="تحديث القائمة"
+                        title="تحديث القائمة"
+                    >
+                        <RefreshCw className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`} />
+                    </Button>
+                )}
             </div>
+
+            {view === "backups" && (
+                <div className="overflow-hidden rounded-xl border">
+                    {isLoading && (
+                        <div className="flex flex-col gap-3 p-4" aria-label="جارٍ التحميل">
+                            {range(4).map((index) => (
+                                <Skeleton key={index} className="h-11 w-full" />
+                            ))}
+                        </div>
+                    )}
+                    {!isLoading && backups.length === 0 && (
+                        <EmptyState
+                            icon={FileArchive}
+                            title="لا نسخ احتياطية بعد"
+                            description="أنشئ نسخة الآن، أو فعّل النسخ التلقائي من الإعدادات."
+                        />
+                    )}
+                    {!isLoading && backups.length > 0 && (
+                        <Table>
+                            <TableHeader>
+                                <TableRow>
+                                    <TableHead>الملف</TableHead>
+                                    <TableHead>الحجم</TableHead>
+                                    <TableHead>النوع</TableHead>
+                                    <TableHead>تاريخ الإنشاء</TableHead>
+                                    <TableHead className="w-28">
+                                        <span className="sr-only">الإجراءات</span>
+                                    </TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                                {backups.map((backup) => (
+                                    <TableRow key={backup.id}>
+                                        <TableCell>
+                                            <bdi dir="ltr" className="font-mono text-body-sm">
+                                                {backup.path}
+                                            </bdi>
+                                        </TableCell>
+                                        <TableCell className="whitespace-nowrap">
+                                            <bdi dir="ltr">{backup.formatted_size}</bdi>
+                                        </TableCell>
+                                        <TableCell>
+                                            <Badge variant="secondary">{backup.is_scheduled ? "تلقائي" : "يدوي"}</Badge>
+                                        </TableCell>
+                                        <TableCell className="whitespace-nowrap" title={backup.created_at}>
+                                            {formatDistanceToNow(new Date(backup.created_at), {
+                                                locale: arDZ,
+                                                addSuffix: true,
+                                            })}
+                                        </TableCell>
+                                        <TableCell>
+                                            <div className="flex justify-end gap-1">
+                                                <Button
+                                                    variant="ghost"
+                                                    size="icon"
+                                                    className="size-9"
+                                                    aria-label="تنزيل"
+                                                    title="تنزيل"
+                                                    onClick={() => {
+                                                        window.location.href = `/backup/download/${encodeURIComponent(backup.path)}`;
+                                                    }}
+                                                >
+                                                    <Download className="h-4 w-4" />
+                                                </Button>
+                                                <Button
+                                                    variant="ghost"
+                                                    size="icon"
+                                                    className="size-9 text-danger-fg hover:text-danger-fg"
+                                                    aria-label="حذف"
+                                                    title="حذف"
+                                                    onClick={() => setToDelete(backup)}
+                                                >
+                                                    <Trash2 className="h-4 w-4" />
+                                                </Button>
+                                            </div>
+                                        </TableCell>
+                                    </TableRow>
+                                ))}
+                            </TableBody>
+                        </Table>
+                    )}
+                </div>
+            )}
+
+            {view === "settings" && (
+                <div className="flex max-w-3xl flex-col gap-6">
+                    <SectionCard
+                        title="النسخ التلقائي"
+                        description="يعمل حسب الجدول المحدد أدناه."
+                        action={
+                            <Switch
+                                aria-label="تفعيل النسخ التلقائي"
+                                checked={scheduled}
+                                onCheckedChange={(checked) => set("schedule_enabled", checked)}
+                            />
+                        }
+                    >
+                        <div className="grid gap-4 sm:grid-cols-2">
+                            <NumberSelect
+                                id="frequency"
+                                label="التكرار"
+                                value={frequency}
+                                disabled={!scheduled}
+                                onChange={(value) => set("schedule_frequency", value as Frequency)}
+                                options={FREQUENCIES.map(({ value, label }) => [value, label])}
+                            />
+                            {frequency === "monthly" && (
+                                <NumberSelect
+                                    id="day_of_month"
+                                    label="يوم الشهر"
+                                    value={String(settings.schedule_day_of_month)}
+                                    disabled={!scheduled}
+                                    onChange={(value) => set("schedule_day_of_month", Number(value))}
+                                    options={range(28, 1).map((day) => [String(day), String(day)])}
+                                />
+                            )}
+                            {frequency === "weekly" && (
+                                <NumberSelect
+                                    id="day_of_week"
+                                    label="يوم الأسبوع"
+                                    value={String(settings.schedule_day_of_week)}
+                                    disabled={!scheduled}
+                                    onChange={(value) => set("schedule_day_of_week", Number(value))}
+                                    options={WEEK_DAYS.map((day, index) => [String(index), day])}
+                                />
+                            )}
+                            {frequency !== "hourly" && (
+                                <NumberSelect
+                                    id="hour"
+                                    label="الساعة"
+                                    value={String(settings.schedule_hour)}
+                                    disabled={!scheduled}
+                                    onChange={(value) => set("schedule_hour", Number(value))}
+                                    options={range(24).map((hour) => [String(hour), `${pad(hour)}:00`])}
+                                />
+                            )}
+                            <NumberSelect
+                                id="minute"
+                                label="الدقيقة"
+                                value={String(settings.schedule_minute)}
+                                disabled={!scheduled}
+                                onChange={(value) => set("schedule_minute", Number(value))}
+                                options={range(60).map((minute) => [String(minute), `:${pad(minute)}`])}
+                            />
+                        </div>
+                        <p className="text-body-xs text-fg-muted">
+                            {FREQUENCIES.find((item) => item.value === frequency)?.note}
+                        </p>
+                    </SectionCard>
+
+                    <SectionCard title="الاحتفاظ بالنسخ">
+                        <div className="grid gap-4 sm:grid-cols-2">
+                            <Field
+                                label="الحد الأقصى للنسخ"
+                                htmlFor="max_backups"
+                                hint="تُحذف النسخ الأقدم عند تجاوز هذا العدد."
+                            >
+                                <DigitsInput
+                                    id="max_backups"
+                                    value={Number.isNaN(settings.max_backups) ? "" : settings.max_backups}
+                                    onValueChange={(value) => set("max_backups", parseInt(value))}
+                                />
+                            </Field>
+                            <Field
+                                label="مدة الاحتفاظ (أيام)"
+                                htmlFor="retention_days"
+                                hint="تُحذف النسخ الأقدم من هذه المدة."
+                            >
+                                <DigitsInput
+                                    id="retention_days"
+                                    value={Number.isNaN(settings.retention_days) ? "" : settings.retention_days}
+                                    onValueChange={(value) => set("retention_days", parseInt(value))}
+                                />
+                            </Field>
+                        </div>
+                    </SectionCard>
+
+                    <Button onClick={save} disabled={isSaving} className="w-fit">
+                        {isSaving && <Loader2 className="h-4 w-4 animate-spin" />}
+                        حفظ الإعدادات
+                    </Button>
+                </div>
+            )}
+
+            <ConfirmDialog
+                open={toDelete !== null}
+                onOpenChange={(open) => !open && setToDelete(null)}
+                title="حذف النسخة الاحتياطية؟"
+                description="يُحذف الملف نهائيًا ولا يمكن استعادته."
+                confirmLabel="حذف"
+                onConfirm={destroy}
+                destructive
+            />
         </DashboardLayout>
+    );
+}
+
+function NumberSelect({
+    id,
+    label,
+    value,
+    options,
+    disabled,
+    onChange,
+}: {
+    id: string;
+    label: string;
+    value: string;
+    options: [string, string][];
+    disabled: boolean;
+    onChange: (value: string) => void;
+}) {
+    return (
+        <Field label={label} htmlFor={id}>
+            <Select value={value} onValueChange={onChange} disabled={disabled}>
+                <SelectTrigger id={id}>
+                    <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                    {options.map(([option, text]) => (
+                        <SelectItem key={option} value={option}>
+                            {text}
+                        </SelectItem>
+                    ))}
+                </SelectContent>
+            </Select>
+        </Field>
     );
 }

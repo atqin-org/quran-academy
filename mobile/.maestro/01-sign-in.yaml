@@ -1,0 +1,72 @@
+# Signs in against the local backend. The emulator reaches the host machine at 10.0.2.2.
+appId: host.exp.exponent
+name: 01-sign-in
+env:
+  SERVER: 10.0.2.2:8000
+  EMAIL: teacher@athar.test
+  PASSWORD: password
+onFlowStart:
+  - runFlow: common/dismiss-expo-popup.yaml
+---
+# Start signed out: wipes the accounts saved by an earlier run.
+- clearState: host.exp.exponent
+- runFlow: common/open-app.yaml
+- assertVisible: اختر ناديك
+
+# The server link is checked before the login form is shown.
+- runFlow: common/dismiss-expo-popup.yaml
+- tapOn:
+    id: server-input
+- inputText: ${SERVER}
+- hideKeyboard
+- tapOn:
+    id: server-continue
+- extendedWaitUntil:
+    visible: تسجيل الدخول
+    timeout: 30000
+
+# A wrong password shows the server's message and stays on the form.
+- runFlow: common/dismiss-expo-popup.yaml
+- tapOn:
+    id: email-input
+- inputText: ${EMAIL}
+- hideKeyboard
+- tapOn:
+    id: password-input
+- inputText: wrong-password
+- hideKeyboard
+- tapOn:
+    id: login-submit
+- extendedWaitUntil:
+    visible:
+      id: auth-error
+    timeout: 30000
+- assertVisible: تسجيل الدخول
+
+# Going back to the club step (Android's back button) and forward again gives an empty form.
+- runFlow: common/dismiss-expo-popup.yaml
+- back
+- assertVisible: اختر ناديك
+- tapOn:
+    id: server-continue
+- extendedWaitUntil:
+    visible: تسجيل الدخول
+    timeout: 30000
+
+# The right password signs in and lands on the sessions screen. "حفظ المعلومات" is on by default.
+- runFlow: common/dismiss-expo-popup.yaml
+- tapOn:
+    id: email-input
+- inputText: ${EMAIL}
+- hideKeyboard
+- tapOn:
+    id: password-input
+- inputText: ${PASSWORD}
+- hideKeyboard
+- tapOn:
+    id: login-submit
+- extendedWaitUntil:
+    visible: حصة اليوم.*
+    timeout: 30000
+- assertVisible: البرنامج الصيفي الأول
+- assertVisible: سُجّل 0 من 7

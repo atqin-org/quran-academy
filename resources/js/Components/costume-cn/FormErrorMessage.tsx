@@ -1,28 +1,27 @@
-import React from 'react';
-import { FieldError, Merge } from 'react-hook-form';
+import { FieldError, Merge } from "react-hook-form";
 
 interface FormErrorMessageProps {
-    formStateErrors?: FieldError | Merge<FieldError, (FieldError | undefined)[]> | undefined;
+    formStateErrors?: FieldError | Merge<FieldError, (FieldError | undefined)[]>;
     errors?: string;
 }
 
-const FormErrorMessage: React.FC<FormErrorMessageProps> = ({ formStateErrors, errors }) => {
-    if (!formStateErrors && !errors) {
+export default function FormErrorMessage({ formStateErrors, errors }: FormErrorMessageProps) {
+    const messages = [
+        ...(Array.isArray(formStateErrors)
+            ? formStateErrors.map((error: FieldError | undefined) => error?.message)
+            : [formStateErrors?.message as string | undefined]),
+        errors,
+    ].filter(Boolean);
+
+    if (messages.length === 0) {
         return null;
     }
 
-    const errorMessages = Array.isArray(formStateErrors)
-        ? formStateErrors.filter(Boolean).map((error) => error?.message)
-        : [formStateErrors?.message];
-
     return (
-        <div className="text-red-600 text-sm mt-1">
-            {errorMessages.map((message, index) => (
-                <p key={index}>{message}</p>
+        <div role="alert" className="mt-1 text-body-xs text-danger-fg">
+            {messages.map((message) => (
+                <p key={message}>{message}</p>
             ))}
-            {errors && <p>{errors}</p>}
         </div>
     );
-};
-
-export default FormErrorMessage;
+}

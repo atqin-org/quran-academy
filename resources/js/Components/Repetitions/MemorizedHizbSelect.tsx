@@ -8,6 +8,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from "@/Components/ui/select";
+import { OptionText } from "./MemorizationForm";
 import type { HizbOption } from "./types";
 
 interface Props {
@@ -17,9 +18,9 @@ interface Props {
     lastHizbAscending: number | null;
     lastHizbDescending: number | null;
     disabled?: boolean;
-    placeholder?: string;
 }
 
+/** Only the ahzab the student has memorized, grouped by the direction they were memorized in. */
 export default function MemorizedHizbSelect({
     value,
     onChange,
@@ -27,73 +28,49 @@ export default function MemorizedHizbSelect({
     lastHizbAscending,
     lastHizbDescending,
     disabled,
-    placeholder = "إختر...",
 }: Props) {
-    const grouped = useMemo(() => {
-        const ascending: HizbOption[] = [];
-        const descending: HizbOption[] = [];
-        const outside: HizbOption[] = [];
+    const groups = useMemo(() => {
+        const ascending = ahzab
+            .filter((hizb) => lastHizbAscending !== null && hizb.number <= lastHizbAscending)
+            .sort((a, b) => a.number - b.number);
+        const descending = ahzab
+            .filter((hizb) => !ascending.includes(hizb))
+            .filter((hizb) => lastHizbDescending !== null && hizb.number >= lastHizbDescending)
+            .sort((a, b) => b.number - a.number);
 
-        for (const h of ahzab) {
-            if (lastHizbAscending !== null && h.number <= lastHizbAscending) {
-                ascending.push(h);
-            } else if (lastHizbDescending !== null && h.number >= lastHizbDescending) {
-                descending.push(h);
-            } else {
-                outside.push(h);
-            }
-        }
-
-        ascending.sort((a, b) => a.number - b.number);
-        descending.sort((a, b) => b.number - a.number);
-
-        return { ascending, descending, outside };
+        return [
+            { label: "تصاعدي", items: ascending },
+            { label: "تنازلي", items: descending },
+        ].filter((group) => group.items.length > 0);
     }, [ahzab, lastHizbAscending, lastHizbDescending]);
 
-    const hasMemorized = grouped.ascending.length + grouped.descending.length > 0;
+    const selected = ahzab.find((hizb) => hizb.id === value);
 
     return (
         <Select
             value={value !== null ? String(value) : ""}
-            onValueChange={(v) => onChange(v === "" ? null : Number(v))}
+            onValueChange={(next) => onChange(next === "" ? null : Number(next))}
             disabled={disabled}
-            dir="rtl"
         >
-            <SelectTrigger className="h-9">
-                <SelectValue placeholder={placeholder} />
+            <SelectTrigger aria-label="الحزب">
+                <SelectValue placeholder="اختر الحزب">{selected ? `الحزب ${selected.number}` : ""}</SelectValue>
             </SelectTrigger>
             <SelectContent>
-                {!hasMemorized && (
+                {groups.length === 0 && (
                     <SelectGroup>
-                        <SelectLabel className="text-muted-foreground">لا توجد أحزاب محفوظة بعد</SelectLabel>
+                        <SelectLabel>لا توجد أحزاب محفوظة بعد</SelectLabel>
                     </SelectGroup>
                 )}
-                {grouped.ascending.length > 0 && (
-                    <SelectGroup>
-                        <SelectLabel>تصاعدي</SelectLabel>
-                        {grouped.ascending.map((h) => (
-                            <SelectItem key={h.id} value={String(h.id)}>
-                                <span className="flex flex-col items-start">
-                                    <span>الحزب {h.number}</span>
-                                    <span className="text-xs text-muted-foreground">{h.start}</span>
-                                </span>
+                {groups.map((group) => (
+                    <SelectGroup key={group.label}>
+                        <SelectLabel>{group.label}</SelectLabel>
+                        {group.items.map((hizb) => (
+                            <SelectItem key={hizb.id} value={String(hizb.id)}>
+                                <OptionText title={`الحزب ${hizb.number}`} start={hizb.start} />
                             </SelectItem>
                         ))}
                     </SelectGroup>
-                )}
-                {grouped.descending.length > 0 && (
-                    <SelectGroup>
-                        <SelectLabel>تنازلي</SelectLabel>
-                        {grouped.descending.map((h) => (
-                            <SelectItem key={h.id} value={String(h.id)}>
-                                <span className="flex flex-col items-start">
-                                    <span>الحزب {h.number}</span>
-                                    <span className="text-xs text-muted-foreground">{h.start}</span>
-                                </span>
-                            </SelectItem>
-                        ))}
-                    </SelectGroup>
-                )}
+                ))}
             </SelectContent>
         </Select>
     );

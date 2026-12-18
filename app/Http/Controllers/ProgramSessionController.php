@@ -151,6 +151,7 @@ class ProgramSessionController extends Controller
             'session' => $session,
             'program' => [
                 'id' => $program->id,
+                'name' => $program->name,
                 'group_id' => $program->group_id,
                 'group_name' => $program->group?->name,
             ],

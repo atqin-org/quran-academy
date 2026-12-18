@@ -1,120 +1,80 @@
-import { useRef, useState, FormEventHandler } from "react";
-import DangerButton from "@/Components/DangerButton";
-import InputError from "@/Components/InputError";
-import InputLabel from "@/Components/InputLabel";
-import Modal from "@/Components/Modal";
-import SecondaryButton from "@/Components/SecondaryButton";
-import TextInput from "@/Components/TextInput";
+import { FormEventHandler, useRef, useState } from "react";
 import { useForm } from "@inertiajs/react";
+import Field from "@/Components/shared/Field";
+import PasswordInput from "@/Components/shared/PasswordInput";
+import SectionCard from "@/Components/shared/SectionCard";
+import { Button } from "@/Components/ui/button";
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from "@/Components/ui/dialog";
 
-export default function DeleteUserForm({
-    className = "",
-}: {
-    className?: string;
-}) {
-    const [confirmingUserDeletion, setConfirmingUserDeletion] = useState(false);
+export default function DeleteUserForm() {
+    const [confirming, setConfirming] = useState(false);
     const passwordInput = useRef<HTMLInputElement>(null);
+    const { data, setData, delete: destroy, processing, reset, errors } = useForm({ password: "" });
 
-    const {
-        data,
-        setData,
-        delete: destroy,
-        processing,
-        reset,
-        errors,
-    } = useForm({
-        password: "",
-    });
-
-    const confirmUserDeletion = () => {
-        setConfirmingUserDeletion(true);
+    const close = () => {
+        setConfirming(false);
+        reset();
     };
 
-    const deleteUser: FormEventHandler = (e) => {
-        e.preventDefault();
-
+    const submit: FormEventHandler = (event) => {
+        event.preventDefault();
         destroy(route("profile.destroy"), {
             preserveScroll: true,
-            onSuccess: () => closeModal(),
+            onSuccess: close,
             onError: () => passwordInput.current?.focus(),
             onFinish: () => reset(),
         });
     };
 
-    const closeModal = () => {
-        setConfirmingUserDeletion(false);
-
-        reset();
-    };
-
     return (
-        <section className={`space-y-6 ${className}`}>
-            <header>
-                <h2 className="text-lg font-medium text-gray-900">
-                    حذف الحساب
-                </h2>
-
-                <p className="mt-1 text-sm text-gray-600">
-                    بمجرد حذف حسابك، سيتم حذف جميع موارده وبياناته بشكل نهائي.
-                    قبل حذف حسابك، يرجى تنزيل أي بيانات أو معلومات ترغب في
-                    الاحتفاظ بها.
-                </p>
-            </header>
-
-            <DangerButton onClick={confirmUserDeletion}>
+        <SectionCard
+            title={<span className="text-danger-fg">حذف الحساب</span>}
+            description="لا يمكن التراجع عن هذا الإجراء."
+            className="max-w-2xl"
+        >
+            <p className="text-body-md text-fg-secondary">
+                عند حذف حسابك تُحذف جميع موارده وبياناته نهائيًا. نزّل قبل ذلك أي بيانات تريد الاحتفاظ بها.
+            </p>
+            <Button variant="destructive" className="w-fit" onClick={() => setConfirming(true)}>
                 حذف الحساب
-            </DangerButton>
+            </Button>
 
-            <Modal show={confirmingUserDeletion} onClose={closeModal}>
-                <form onSubmit={deleteUser} className="p-6">
-                    <h2 className="text-lg font-medium text-gray-900">
-                        هل أنت متأكد من رغبتك في حذف حسابك؟
-                    </h2>
-
-                    <p className="mt-1 text-sm text-gray-600">
-                        بمجرد حذف حسابك، سيتم حذف جميع موارده و والبيانات الخاصة
-                        به سيتم حذفها نهائيًا. يرجى إدخال كلمة المرور الخاصة بك
-                        لتأكيد رغبتك في حذف حسابك بشكل دائم حسابك نهائياً.
-                    </p>
-
-                    <div className="mt-6">
-                        <InputLabel
-                            htmlFor="password"
-                            value="كلمة المرور"
-                            className="sr-only"
-                        />
-
-                        <TextInput
-                            id="password"
-                            type="password"
-                            name="password"
-                            ref={passwordInput}
-                            value={data.password}
-                            onChange={(e) =>
-                                setData("password", e.target.value)
-                            }
-                            className="mt-1 block w-3/4"
-                            isFocused
-                            placeholder="كلمة المرور"
-                        />
-
-                        <InputError
-                            message={errors.password}
-                            className="mt-2"
-                        />
-                    </div>
-
-                    <div className="mt-6 flex justify-start">
-                        <SecondaryButton onClick={closeModal}>
-                            الغاء
-                        </SecondaryButton>
-
-                        <DangerButton className="ms-3" disabled={processing}>
-                            حذف الحساب
-                        </DangerButton>
-                    </div>
-                </form>
-            </Modal>
-        </section>
+            <Dialog open={confirming} onOpenChange={(open) => (open ? setConfirming(true) : close())}>
+                <DialogContent className="max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>حذف حسابك نهائيًا؟</DialogTitle>
+                        <DialogDescription>أدخل كلمة السر لتأكيد حذف الحساب وجميع بياناته.</DialogDescription>
+                    </DialogHeader>
+                    <form onSubmit={submit} className="contents">
+                        <Field label="كلمة السر" htmlFor="delete_password" error={errors.password}>
+                            <PasswordInput
+                                id="delete_password"
+                                ref={passwordInput}
+                                value={data.password}
+                                onChange={(event) => setData("password", event.target.value)}
+                                autoComplete="current-password"
+                                autoFocus
+                                aria-invalid={!!errors.password}
+                            />
+                        </Field>
+                        <DialogFooter>
+                            <Button type="button" variant="outline" onClick={close}>
+                                إلغاء
+                            </Button>
+                            <Button type="submit" variant="destructive" disabled={processing}>
+                                حذف الحساب
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
+        </SectionCard>
     );
 }

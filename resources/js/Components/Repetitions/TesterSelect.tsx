@@ -7,17 +7,37 @@ import {
     SelectTrigger,
     SelectValue,
 } from "@/Components/ui/select";
-import { Badge } from "@/Components/ui/badge";
 import { cn } from "@/lib/utils";
 import type { AttendeeOption, CurrentUserOption } from "./types";
 
+interface TesterValue {
+    tester_user_id: number | null;
+    tester_student_id: number | null;
+}
+
 interface Props {
-    value: { tester_user_id: number | null; tester_student_id: number | null };
-    onChange: (next: { tester_user_id: number | null; tester_student_id: number | null }) => void;
+    value: TesterValue;
+    onChange: (next: TesterValue) => void;
     currentUser: CurrentUserOption;
     attendees: AttendeeOption[];
     excludeStudentId: number;
     disabled?: boolean;
+}
+
+/** Options are `u:<user id>` for the signed-in user and `s:<student id>` for a classmate. */
+function encode({ tester_user_id, tester_student_id }: TesterValue): string {
+    if (tester_user_id !== null) {
+        return `u:${tester_user_id}`;
+    }
+    return tester_student_id !== null ? `s:${tester_student_id}` : "";
+}
+
+function decode(value: string): TesterValue {
+    const id = Number(value.slice(2));
+    return {
+        tester_user_id: value.startsWith("u:") ? id : null,
+        tester_student_id: value.startsWith("s:") ? id : null,
+    };
 }
 
 export default function TesterSelect({
@@ -28,53 +48,25 @@ export default function TesterSelect({
     excludeStudentId,
     disabled,
 }: Props) {
-    const filteredAttendees = attendees.filter((a) => a.id !== excludeStudentId);
-
-    const selectValue =
-        value.tester_user_id !== null
-            ? `u:${value.tester_user_id}`
-            : value.tester_student_id !== null
-                ? `s:${value.tester_student_id}`
-                : "";
+    const classmates = attendees.filter((attendee) => attendee.id !== excludeStudentId);
 
     return (
-        <Select
-            value={selectValue}
-            onValueChange={(v) => {
-                if (v.startsWith("u:")) {
-                    onChange({ tester_user_id: Number(v.slice(2)), tester_student_id: null });
-                } else if (v.startsWith("s:")) {
-                    onChange({ tester_user_id: null, tester_student_id: Number(v.slice(2)) });
-                } else {
-                    onChange({ tester_user_id: null, tester_student_id: null });
-                }
-            }}
-            disabled={disabled}
-            dir="rtl"
-        >
-            <SelectTrigger className="h-9">
-                <SelectValue placeholder="إختر..." />
+        <Select value={encode(value)} onValueChange={(next) => onChange(decode(next))} disabled={disabled}>
+            <SelectTrigger aria-label="المستظهر">
+                <SelectValue placeholder="من استمع للتكرار؟" />
             </SelectTrigger>
             <SelectContent>
                 <SelectGroup>
                     <SelectLabel>المسؤول</SelectLabel>
-                    <SelectItem value={`u:${currentUser.id}`}>
-                        <span className="flex items-center gap-2">
-                            <Badge variant="secondary" className="text-[10px]">مشرف</Badge>
-                            <span>{currentUser.name}</span>
-                        </span>
-                    </SelectItem>
+                    <SelectItem value={`u:${currentUser.id}`}>{currentUser.name} · مشرف</SelectItem>
                 </SelectGroup>
-                {filteredAttendees.length > 0 && (
+                {classmates.length > 0 && (
                     <SelectGroup>
-                        <SelectLabel>الطلاب الحاضرون</SelectLabel>
-                        {filteredAttendees.map((a) => (
-                            <SelectItem key={a.id} value={`s:${a.id}`}>
-                                <span className="flex items-center gap-2">
-                                    <Badge variant="outline" className="text-[10px]">طالب</Badge>
-                                    <span className={cn(a.is_deleted && "text-muted-foreground line-through")}>
-                                        {a.first_name} {a.last_name}
-                                    </span>
+                        <SelectLabel>طلاب الحصة</SelectLabel>
+                        {classmates.map((student) => (
+                            <SelectItem key={student.id} value={`s:${student.id}`}>
+                                <span className={cn(student.is_deleted && "text-fg-muted line-through")}>
+                                    {student.first_name} {student.last_name} · طالب
                                 </span>
                             </SelectItem>
                         ))}

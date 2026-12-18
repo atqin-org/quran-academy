@@ -1,120 +1,47 @@
-import NotificationBell from "@/Components/NotificationBell";
+import { PropsWithChildren, useState } from "react";
+import { Menu } from "lucide-react";
 import Sidebar from "@/Components/costume-cn/Sidebar";
-import {
-    Breadcrumb,
-    BreadcrumbItem,
-    BreadcrumbLink,
-    BreadcrumbList,
-    BreadcrumbSeparator,
-} from "@/Components/ui/breadcrumb";
 import { Button } from "@/Components/ui/button";
-import {
-    Sheet,
-    SheetContent,
-    SheetDescription,
-    SheetHeader,
-    SheetTitle,
-    SheetTrigger,
-} from "@/Components/ui/sheet";
+import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/Components/ui/sheet";
 import { Toaster } from "@/Components/ui/sonner";
-import { breadcrumbLinks, sidebarLinks } from "@/Data/Routes";
 import { TUser } from "@/types";
-import { Menu, Slash } from "lucide-react";
-import { PropsWithChildren, useState, useEffect } from "react";
 
 const SIDEBAR_COLLAPSED_KEY = "sidebar-collapsed";
 
-export default function DashboardLayout({
-    user,
-    children,
-}: PropsWithChildren<{ user: TUser }>) {
-    const [isCollapsed, setIsCollapsed] = useState(() => {
-        // Initialize from localStorage
-        if (typeof window !== "undefined") {
-            const saved = localStorage.getItem(SIDEBAR_COLLAPSED_KEY);
-            return saved === "true";
-        }
-        return false;
-    });
+export default function DashboardLayout({ user, children }: PropsWithChildren<{ user: TUser }>) {
+    const [isCollapsed, setIsCollapsed] = useState(
+        () => typeof window !== "undefined" && localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "true"
+    );
 
     const toggleSidebar = () => {
-        setIsCollapsed((prev) => {
-            const newValue = !prev;
-            localStorage.setItem(SIDEBAR_COLLAPSED_KEY, String(newValue));
-            return newValue;
+        setIsCollapsed((previous) => {
+            localStorage.setItem(SIDEBAR_COLLAPSED_KEY, String(!previous));
+            return !previous;
         });
     };
-    const currentUrl = String(window.location.pathname);
-    const sidebarLinkObj = sidebarLinks.find((link) =>
-        currentUrl.includes(link.href)
-    );
-    const breadcrumbLinkObj = breadcrumbLinks.find((link) =>
-        currentUrl.includes(link.action)
-    );
+
     return (
-        <div className="h-[100svh] overflow-y-hidden  bg-[url('/background.jpg')] bg-cover bg-center flex w-full">
-            <Toaster position="bottom-left" theme="light" richColors />
+        <div className="flex h-[100svh] w-full gap-3 overflow-hidden bg-background bg-star-pattern p-3 lg:gap-4 lg:p-4">
+            <Toaster />
 
-            <Sidebar
-            auth={user}
-             isCollapsed={isCollapsed} toggleSidebar={toggleSidebar} />
+            <div className="hidden md:block">
+                <Sidebar auth={user} isCollapsed={isCollapsed} toggleSidebar={toggleSidebar} />
+            </div>
 
-            <div className="flex flex-col overflow-y-scroll scrollbar-wraper flex-1 w-full my-5 mx-3 md:ms-0 p-2 md:px-6 lg:px-8 bg-background bg-zinc-50 border-2 border-gray-100 rounded-xl">
+            <div className="scrollbar-wraper flex min-w-0 flex-1 flex-col overflow-y-auto rounded-2xl border bg-card px-4 py-5 md:px-6 lg:px-8 lg:py-7">
                 <Sheet>
-                    <SheetTrigger className="md:hidden" asChild>
-                        <Button variant="outline" className="w-fit flex gap-2">
-                            <Menu /> التصفح
+                    <SheetTrigger className="mb-4 md:hidden" asChild>
+                        <Button variant="outline" className="w-fit shrink-0">
+                            <Menu className="h-4 w-4" /> القائمة
                         </Button>
                     </SheetTrigger>
-                    <SheetContent side="bottom">
-                        <SheetHeader>
-                            <SheetTitle></SheetTitle>
-                            <SheetDescription className="flex-col justify-center items-center w-full">
-                                <Sidebar
-                                    auth={user}
-                                    mobile={true}
-                                    isCollapsed={isCollapsed}
-                                    toggleSidebar={toggleSidebar}
-                                />
-                            </SheetDescription>
-                        </SheetHeader>
+                    <SheetContent side="right" className="w-72 p-3">
+                        <SheetTitle className="sr-only">القائمة</SheetTitle>
+                        <SheetDescription className="sr-only">صفحات التطبيق وحسابك</SheetDescription>
+                        <Sidebar auth={user} mobile />
                     </SheetContent>
                 </Sheet>
-                <div className="my-2 flex items-center justify-between gap-3">
-                    <Breadcrumb>
-                        <BreadcrumbList>
-                            {sidebarLinkObj && (
-                                <>
-                                    <BreadcrumbItem>
-                                        <BreadcrumbLink href={sidebarLinkObj.href}>
-                                            {sidebarLinkObj.label}
-                                        </BreadcrumbLink>
-                                    </BreadcrumbItem>
-                                    {breadcrumbLinkObj &&
-                                        sidebarLinkObj.crud === true && (
-                                            <>
-                                                <BreadcrumbSeparator>
-                                                    <Slash />
-                                                </BreadcrumbSeparator>
-                                                <BreadcrumbItem>
-                                                    <BreadcrumbLink
-                                                        href={
-                                                            breadcrumbLinkObj.action
-                                                        }
-                                                    >
-                                                        {breadcrumbLinkObj.label}{" "}
-                                                        {sidebarLinkObj.label}
-                                                    </BreadcrumbLink>
-                                                </BreadcrumbItem>
-                                            </>
-                                        )}
-                                </>
-                            )}
-                        </BreadcrumbList>
-                    </Breadcrumb>
-                    <NotificationBell />
-                </div>
-                <main className="mt-4 flex-grow">{children}</main>
+                <main className="flex flex-1 flex-col gap-6">{children}</main>
             </div>
         </div>
     );

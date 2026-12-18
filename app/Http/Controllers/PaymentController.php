@@ -2,11 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Payment\RecordPaymentAction;
 use App\Http\Requests\StorePaymentRequest;
 use App\Models\ClubCategorySession;
 use App\Models\Payment;
 use App\Models\Student;
-use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 
@@ -31,89 +31,25 @@ class PaymentController extends Controller
     /**
      * Store a newly created resource in storage.
      */
-    public function store(StorePaymentRequest $request)
+    public function store(StorePaymentRequest $request, RecordPaymentAction $recordPayment)
     {
         // Validation is handled by StorePaymentRequest
 
-        // check expact values and the calculated values
-
         $student = Student::findOrFail($request->student_id);
         abort_unless(auth()->user()->canAccess($student->club_id, $student->category_id), 403);
-        $expect = $request->input('expect', []);
-        if ($request->type == 'ins') {
-            $expect['duration'] = 33;
-            $expect['change'] = 0;
 
-            $now = Carbon::now();
-            $baseDate = $now;
-
-            // If student has active insurance and we're in the last month, extend from current expiry
-            if ($student->insurance_expire_at) {
-                $insuranceExpiry = Carbon::parse($student->insurance_expire_at);
-                $expiryMonth = $insuranceExpiry->month;
-                $expiryYear = $insuranceExpiry->year;
-                $currentMonth = $now->month;
-                $currentYear = $now->year;
-
-                // If we're in the last month before expiry (not after), extend from expiry date
-                if ($currentYear === $expiryYear && $currentMonth === $expiryMonth && $now->lte($insuranceExpiry)) {
-                    $baseDate = $insuranceExpiry;
-                }
-            }
-
-            // Calculate next October 31 from base date.
-            // If the base date is already on/after Oct 31 (e.g. renewing an
-            // existing policy that expires today), push to next year's Oct 31.
-            $nextOctober31 = Carbon::create($baseDate->year, 10, 31, 0, 0, 0);
-            if ($baseDate->greaterThanOrEqualTo($nextOctober31)) {
-                $nextOctober31->addYear();
-            }
-
-            $expect['end_at'] = $nextOctober31->format('Y-m-d H:i:s');
-
-            $request->merge(['expect' => $expect]);
-        }
-        // insurt into db
-        $payment = new Payment([
+        $recordPayment->execute($student, [
             'type' => $request->type,
-            'value' => $request->type == 'ins' ? 200 : $request->value,
+            'value' => $request->value,
             'status' => $request->status,
             'discount' => $request->discount,
-            'start_at' => $expect['start_at'],
-            'end_at' => $expect['end_at'],
             'user_id' => $request->user_id,
-            'student_id' => $request->student_id,
+            'duration' => $request->input('expect.duration'),
+            'start_at' => $request->input('expect.start_at'),
+            'end_at' => $request->input('expect.end_at'),
         ]);
-        $payment->save();
-        if ($request->type == 'ins') {
-            $student->insurance_expire_at = $expect['end_at'];
-        } else {
-            $student->subscription_expire_at = $expect['end_at'];
-
-            // Add session credits based on club/category configuration
-            $this->addSessionCredits($student, $expect['duration']);
-        }
-        $student->save();
 
         return redirect()->route('students.payment.show', $request->student_id);
-    }
-
-    /**
-     * Add session credits based on payment duration and club/category config
-     */
-    private function addSessionCredits(Student $student, int $months): void
-    {
-        // Get sessions per month from club/category config
-        $sessionsPerMonth = ClubCategorySession::getSessionsPerMonth(
-            $student->club_id,
-            $student->category_id
-        );
-
-        // Calculate credits to add
-        $creditsToAdd = $months * $sessionsPerMonth;
-
-        // Add to existing credits (don't overwrite)
-        $student->addCredit($creditsToAdd);
     }
 
     /**

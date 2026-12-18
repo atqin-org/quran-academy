@@ -1,0 +1,21 @@
+# Presses the app's own back button (top corner of a detail screen).
+#
+# Expo Go's floating tools button sits over that corner. open-app.yaml switches
+# it off, but a flow started on its own may still have it: if the tap opened
+# Expo Go's developer menu instead, close the menu and go back with Android's
+# back button, which the app handles the same way.
+appId: host.exp.exponent
+---
+- runFlow: dismiss-expo-popup.yaml
+- tapOn:
+    id: back
+- runFlow:
+    when:
+      visible: Go home|Toggle element inspector|Open React Native dev menu|Tools button
+    commands:
+      - tapOn: Close
+      - extendedWaitUntil:
+          notVisible: Go home|Toggle element inspector|Open React Native dev menu|Tools button
+          timeout: 10000
+          optional: true
+      - back

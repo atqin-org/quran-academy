@@ -1,134 +1,60 @@
-import { Button } from "@/Components/ui/button";
-import { Calendar } from "@/Components/ui/calendar";
-import {
-    Popover,
-    PopoverContent,
-    PopoverTrigger,
-} from "@/Components/ui/popover";
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from "@/Components/ui/select";
-import { cn } from "@/lib/utils";
-import { format } from "date-fns";
-import { ar } from "date-fns/locale";
-import { CalendarIcon } from "lucide-react";
+import { format, parseISO } from "date-fns";
+import DatePicker from "@/Components/shared/DatePicker";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/Components/ui/select";
 
 export type DatePreset = "all" | "today" | "last_7" | "last_30" | "custom";
 
-const presetOptions: { value: DatePreset; label: string }[] = [
-    { value: "all", label: "كل الوقت" },
-    { value: "today", label: "اليوم" },
-    { value: "last_7", label: "آخر 7 أيام" },
-    { value: "last_30", label: "آخر 30 يوم" },
-    { value: "custom", label: "مخصص" },
-];
+export const DATE_PRESETS: Record<DatePreset, string> = {
+    all: "كل الوقت",
+    today: "اليوم",
+    last_7: "آخر 7 أيام",
+    last_30: "آخر 30 يومًا",
+    custom: "مخصص",
+};
 
 interface Props {
+    id?: string;
     preset: DatePreset;
     from: string | null;
     to: string | null;
     onChange: (next: { preset: DatePreset; from: string | null; to: string | null }) => void;
 }
 
-export default function DateRangePicker({ preset, from, to, onChange }: Props) {
-    const fromDate = from ? new Date(from) : undefined;
-    const toDate = to ? new Date(to) : undefined;
+const stored = (date: Date | undefined) => (date ? format(date, "yyyy-MM-dd") : null);
 
-    const handlePresetChange = (value: string) => {
+export default function DateRangePicker({ id, preset, from, to, onChange }: Props) {
+    const changePreset = (value: string) => {
         const next = value as DatePreset;
-        if (next === "custom") {
-            onChange({ preset: next, from, to });
-        } else {
-            onChange({ preset: next, from: null, to: null });
-        }
-    };
-
-    const handleDateChange = (which: "from" | "to", date: Date | undefined) => {
-        const formatted = date ? format(date, "yyyy-MM-dd") : null;
-        onChange({
-            preset: "custom",
-            from: which === "from" ? formatted : from,
-            to: which === "to" ? formatted : to,
-        });
+        onChange(next === "custom" ? { preset: next, from, to } : { preset: next, from: null, to: null });
     };
 
     return (
         <div className="flex flex-col gap-2">
-            <Select dir="rtl" value={preset} onValueChange={handlePresetChange}>
-                <SelectTrigger>
-                    <SelectValue placeholder="الفترة الزمنية" />
+            <Select value={preset} onValueChange={changePreset}>
+                <SelectTrigger id={id}>
+                    <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                    {presetOptions.map((option) => (
-                        <SelectItem key={option.value} value={option.value}>
-                            {option.label}
+                    {Object.entries(DATE_PRESETS).map(([value, label]) => (
+                        <SelectItem key={value} value={value}>
+                            {label}
                         </SelectItem>
                     ))}
                 </SelectContent>
             </Select>
-
             {preset === "custom" && (
-                <div className="flex gap-2">
-                    <Popover>
-                        <PopoverTrigger asChild>
-                            <Button
-                                variant="outline"
-                                className={cn(
-                                    "flex-1 justify-start text-start font-normal",
-                                    !fromDate && "text-muted-foreground"
-                                )}
-                            >
-                                <CalendarIcon className="me-2 h-4 w-4" />
-                                {fromDate ? (
-                                    format(fromDate, "dd/MM/yyyy")
-                                ) : (
-                                    <span>من تاريخ</span>
-                                )}
-                            </Button>
-                        </PopoverTrigger>
-                        <PopoverContent className="w-auto p-0" align="start" dir="rtl">
-                            <Calendar
-                                mode="single"
-                                selected={fromDate}
-                                onSelect={(date) => handleDateChange("from", date)}
-                                locale={ar}
-                                autoFocus
-                            />
-                        </PopoverContent>
-                    </Popover>
-
-                    <Popover>
-                        <PopoverTrigger asChild>
-                            <Button
-                                variant="outline"
-                                className={cn(
-                                    "flex-1 justify-start text-start font-normal",
-                                    !toDate && "text-muted-foreground"
-                                )}
-                            >
-                                <CalendarIcon className="me-2 h-4 w-4" />
-                                {toDate ? (
-                                    format(toDate, "dd/MM/yyyy")
-                                ) : (
-                                    <span>إلى تاريخ</span>
-                                )}
-                            </Button>
-                        </PopoverTrigger>
-                        <PopoverContent className="w-auto p-0" align="start" dir="rtl">
-                            <Calendar
-                                mode="single"
-                                selected={toDate}
-                                onSelect={(date) => handleDateChange("to", date)}
-                                locale={ar}
-                                autoFocus
-                            />
-                        </PopoverContent>
-                    </Popover>
-                </div>
+                <>
+                    <DatePicker
+                        placeholder="من تاريخ"
+                        value={from ? parseISO(from) : undefined}
+                        onValueChange={(date) => onChange({ preset: "custom", from: stored(date), to })}
+                    />
+                    <DatePicker
+                        placeholder="إلى تاريخ"
+                        value={to ? parseISO(to) : undefined}
+                        onValueChange={(date) => onChange({ preset: "custom", from, to: stored(date) })}
+                    />
+                </>
             )}
         </div>
     );

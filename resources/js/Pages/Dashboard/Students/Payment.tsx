@@ -1,759 +1,504 @@
+import { useMemo, useState } from "react";
+import { Head, useForm } from "@inertiajs/react";
+import { ChevronLeft, ChevronRight, Loader2, Receipt, ReceiptText, ShieldCheck, Wallet } from "lucide-react";
+import Banner from "@/Components/shared/Banner";
+import { DetailList, DetailRow } from "@/Components/shared/DetailList";
+import EmptyState from "@/Components/shared/EmptyState";
+import Field from "@/Components/shared/Field";
+import PageHeader from "@/Components/shared/PageHeader";
+import SectionCard from "@/Components/shared/SectionCard";
+import Segmented from "@/Components/shared/Segmented";
+import { Badge } from "@/Components/ui/badge";
 import { Button } from "@/Components/ui/button";
 import { Input } from "@/Components/ui/input";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/Components/ui/tabs";
-import {
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
-} from "@/Components/ui/table";
-import { Badge } from "@/Components/ui/badge";
-import {
-    Tooltip,
-    TooltipContent,
-    TooltipProvider,
-    TooltipTrigger,
-} from "@/Components/ui/tooltip";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/Components/ui/select";
 import DashboardLayout from "@/Layouts/DashboardLayout";
-import { PageProps } from "@/types";
-import { Head, useForm } from "@inertiajs/react";
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from "@/Components/ui/select";
-import { Banknote, ChevronLeft, ChevronRight, CreditCard, Shield } from "lucide-react";
-import { useMemo, useState } from "react";
-import Avatar from "@/Components/costume-cn/Avatar";
+import { BALANCE, balanceTone, money, roleLabel, sessionsLabel } from "@/lib/domain";
+import { cn } from "@/lib/utils";
+import { PageProps, TUser } from "@/types";
 
-interface DashboardProps extends PageProps {
-    student: any & {
-        sessions_credit: number;
-        subscription: number;
-        insurance_expire_at: string | null;
-    };
-    payments: Payment[];
-    sessionsPerMonth: number;
-}
+type PaymentType = "sub" | "ins";
 
 interface Payment {
     id: number;
     type: string;
     value: number;
-    status: string;
     start_at: string;
     end_at: string;
-    user_id: number;
-    user?: {
-        id: number;
-        name: string;
-        last_name?: string;
-        phone?: string;
-        role?: string;
-    };
-    student_id: number;
     created_at: string;
+    user_id: number;
+    user?: Pick<TUser, "id" | "name" | "last_name" | "phone" | "role"> | null;
 }
 
-export default function Dashboard({ auth, student, payments, sessionsPerMonth }: DashboardProps) {
-    // Pagination and filter state
-    const [currentPage, setCurrentPage] = useState(1);
-    const [typeFilter, setTypeFilter] = useState<string>("all");
-    const [userFilter, setUserFilter] = useState<string>("all");
-    const [sortOrder, setSortOrder] = useState<string>("date_desc");
-    const itemsPerPage = 5;
+interface Expectation {
+    duration: number;
+    sessions: number;
+    change: number;
+    start_at: string;
+    end_at: string;
+}
 
-    // Get unique users who have handled payments for this student
-    const uniqueUsers = useMemo(() => {
-        const userMap = new Map<number, { id: number; name: string; last_name: string }>();
-        payments.forEach(payment => {
-            if (payment.user && !userMap.has(payment.user.id)) {
-                userMap.set(payment.user.id, {
-                    id: payment.user.id,
-                    name: payment.user.name,
-                    last_name: payment.user.last_name || "",
-                });
-            }
-        });
-        return Array.from(userMap.values());
-    }, [payments]);
-
-    const formatDate = (date: Date) => {
-        const pad = (num: number) => (num < 10 ? "0" + num : num);
-        return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(
-            date.getDate()
-        )} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(
-            date.getSeconds()
-        )}`;
+interface PaymentPageProps extends PageProps {
+    student: {
+        id: number;
+        first_name: string;
+        last_name: string;
+        subscription: number;
+        sessions_credit: number;
+        insurance_expire_at: string | null;
+        club?: { name: string } | null;
     };
+    payments: Payment[];
+    sessionsPerMonth: number;
+}
 
-    // Check if student can pay insurance
-    const canPayInsurance = useMemo(() => {
-        if (!student.insurance_expire_at) return true;
+const INSURANCE_FEE = 200;
+const PER_PAGE = 5;
 
-        const insuranceExpiry = new Date(student.insurance_expire_at);
-        const now = new Date();
+const TYPE_LABEL: Record<string, string> = { sub: "اشتراك", ins: "تأمين سنوي" };
 
-        // Get the month and year of expiry
-        const expiryMonth = insuranceExpiry.getMonth();
-        const expiryYear = insuranceExpiry.getFullYear();
-        const currentMonth = now.getMonth();
-        const currentYear = now.getFullYear();
+const pad = (value: number) => String(value).padStart(2, "0");
 
-        // Allow payment if in the last month of insurance or after expiry
-        if (currentYear > expiryYear) return true;
-        if (currentYear === expiryYear && currentMonth >= expiryMonth) return true;
+/** `2026-08-16 14:05:00`, the shape the server stores. */
+const toServerDate = (date: Date) =>
+    `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 
-        return false;
-    }, [student.insurance_expire_at]);
+const shortDate = (value: string | Date | null) => {
+    const date = value ? new Date(value) : null;
+    return date && !isNaN(date.getTime())
+        ? `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()}`
+        : "-";
+};
 
-    // Calculate next insurance end date (from current expiry if in last month, otherwise next October 31)
-    const calculateInsuranceEndDate = useMemo(() => {
-        const now = new Date();
-        let baseDate: Date;
+const monthsLabel = (months: number) => {
+    if (months === 1) {
+        return "شهر";
+    }
+    return months === 2 ? "شهران" : `${months} أشهر`;
+};
 
-        // If student has active insurance and we're in the last month, extend from current expiry
-        if (student.insurance_expire_at && canPayInsurance) {
-            const insuranceExpiry = new Date(student.insurance_expire_at);
-            const expiryMonth = insuranceExpiry.getMonth();
-            const expiryYear = insuranceExpiry.getFullYear();
-            const currentMonth = now.getMonth();
-            const currentYear = now.getFullYear();
+/** Insurance can be renewed in its last month, or once it has expired. */
+function insuranceWindow(expiresAt: string | null): { open: boolean; until: Date } {
+    const now = new Date();
+    const expiry = expiresAt ? new Date(expiresAt) : null;
+    const monthIndex = (date: Date) => date.getFullYear() * 12 + date.getMonth();
 
-            // If we're in the last month before expiry (not after), extend from expiry date
-            if (currentYear === expiryYear && currentMonth === expiryMonth && now <= insuranceExpiry) {
-                baseDate = insuranceExpiry;
-            } else {
-                baseDate = now;
-            }
-        } else {
-            baseDate = now;
-        }
+    const open = !expiry || monthIndex(now) >= monthIndex(expiry);
+    const inLastMonth = expiry !== null && monthIndex(now) === monthIndex(expiry) && now <= expiry;
+    const base = inLastMonth ? expiry : now;
 
-        // Calculate next October 31 from base date
-        let nextOctober31 = new Date(baseDate.getFullYear(), 9, 31); // Month 9 = October
-        if (baseDate > nextOctober31) {
-            nextOctober31 = new Date(baseDate.getFullYear() + 1, 9, 31);
-        }
+    // Insurance always runs until 31 October.
+    const until = new Date(base.getFullYear(), 9, 31);
+    if (base >= until) {
+        until.setFullYear(until.getFullYear() + 1);
+    }
 
-        return nextOctober31;
-    }, [student.insurance_expire_at, canPayInsurance]);
+    return { open, until };
+}
 
-    const calculateExpect = (value: number, startAt: string) => {
-        if (isNaN(value) || value < 0 || !student.subscription) return null;
+export default function PaymentPage({ auth, student, payments, sessionsPerMonth }: PaymentPageProps) {
+    const exempt = Number(student.subscription) === 0;
+    const insurance = useMemo(() => insuranceWindow(student.insurance_expire_at), [student.insurance_expire_at]);
+    const startAt = payments[0]?.end_at ?? new Date().toISOString();
 
-        const duration = Math.floor(value / student.subscription);
-        const sessions = duration * sessionsPerMonth;
-        const endDate = new Date(startAt);
-        endDate.setMonth(endDate.getMonth() + duration);
-
+    const expectSubscription = (value: number): Expectation => {
+        const duration = exempt ? 0 : Math.floor(value / student.subscription);
+        const end = new Date(startAt);
+        end.setMonth(end.getMonth() + duration);
         return {
             duration,
-            sessions,
+            sessions: duration * sessionsPerMonth,
             change: 0,
             start_at: startAt,
-            end_at: formatDate(endDate),
+            end_at: toServerDate(end),
         };
     };
 
-    const initialType = student.subscription === 0 ? "ins" : "sub";
-    const initialStartAt = payments[0]?.end_at ?? new Date().toISOString();
-
-    const { data, setData, post, errors } = useForm({
-        student_id: student.id,
-        user_id: auth.user?.id || 1,
-        value: initialType === "ins" ? 200 : 0,
-        type: initialType,
-        status: "in_time",
-        expect: initialType === "ins"
-            ? {
-                duration: 33,
-                sessions: 0,
-                change: 0,
-                start_at: formatDate(new Date()),
-                end_at: formatDate(calculateInsuranceEndDate),
-            }
-            : calculateExpect(0, initialStartAt),
+    const expectInsurance = (): Expectation => ({
+        duration: 33,
+        sessions: 0,
+        change: 0,
+        start_at: toServerDate(new Date()),
+        end_at: toServerDate(insurance.until),
     });
 
-    // Filter and sort payments
-    const filteredPayments = useMemo(() => {
-        let result = [...payments];
+    const { data, setData, post, errors, processing } = useForm({
+        student_id: student.id,
+        user_id: auth.user.id,
+        type: (exempt ? "ins" : "sub") as PaymentType,
+        value: exempt ? INSURANCE_FEE : 0,
+        status: "in_time",
+        expect: exempt ? expectInsurance() : expectSubscription(0),
+    });
 
-        // Apply type filter
-        if (typeFilter !== "all") {
-            result = result.filter(payment => payment.type === typeFilter);
-        }
+    const setValue = (value: number) => setData({ ...data, value, expect: expectSubscription(value) });
 
-        // Apply user filter
-        if (userFilter !== "all") {
-            result = result.filter(payment => payment.user_id === parseInt(userFilter));
-        }
-
-        // Apply sorting
-        result.sort((a, b) => {
-            switch (sortOrder) {
-                case "date_asc":
-                    return new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
-                case "date_desc":
-                    return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
-                default:
-                    return 0;
-            }
-        });
-
-        return result;
-    }, [payments, typeFilter, userFilter, sortOrder]);
-
-    // Pagination calculations
-    const totalPages = Math.ceil(filteredPayments.length / itemsPerPage);
-    const startIndex = (currentPage - 1) * itemsPerPage;
-    const paginatedPayments = filteredPayments.slice(startIndex, startIndex + itemsPerPage);
-
-    // Reset to first page when filter changes
-    const handleFilterChange = (filterType: 'type' | 'user' | 'sort', value: string) => {
-        if (filterType === 'type') setTypeFilter(value);
-        else if (filterType === 'user') setUserFilter(value);
-        else if (filterType === 'sort') setSortOrder(value);
-        setCurrentPage(1);
-    };
-
-    const handleValueChange = (newValue: number) => {
-        const validValue = isNaN(newValue) || newValue < 0 ? 0 : newValue;
-        const newExpect = calculateExpect(
-            validValue,
-            data.expect?.start_at ?? new Date().toISOString()
-        );
+    const setType = (type: PaymentType) =>
         setData({
             ...data,
-            value: validValue,
-            expect: newExpect,
+            type,
+            value: type === "ins" ? INSURANCE_FEE : 0,
+            expect: type === "ins" ? expectInsurance() : expectSubscription(0),
+        });
+
+    const submit = (event: React.FormEvent) => {
+        event.preventDefault();
+        post(route("students.payment.store", student.id), {
+            preserveScroll: true,
+            onSuccess: () => setValue(0),
         });
     };
 
-    const handleTypeChange = (newType: string) => {
-        if (newType === "ins") {
-            setData({
-                ...data,
-                type: "ins",
-                value: 200,
-                expect: {
-                    duration: 33,
-                    sessions: 0,
-                    change: 0,
-                    start_at: formatDate(new Date()),
-                    end_at: formatDate(calculateInsuranceEndDate),
-                },
-            });
-        } else {
-            const newValue = 0;
-            setData({
-                ...data,
-                type: "sub",
-                value: newValue,
-                expect: calculateExpect(
-                    newValue,
-                    data.expect?.start_at ?? new Date().toISOString()
-                ),
-            });
-        }
-    };
-
-    const getRoleLabel = (role?: string) => {
-        switch (role) {
-            case "admin":
-                return "مدير";
-            case "manager":
-                return "مسير";
-            case "teacher":
-                return "معلم";
-            default:
-                return role || "-";
-        }
-    };
-
-    const formatCurrency = (value: number) => {
-        return new Intl.NumberFormat("ar-DZ", {
-            style: "currency",
-            currency: "DZD",
-        }).format(value);
-    };
-
-    const formatDateShort = (dateStr: string) => {
-        if (!dateStr || isNaN(new Date(dateStr).getTime())) return "-";
-        return new Intl.DateTimeFormat("ar-DZ", {
-            year: "numeric",
-            month: "2-digit",
-            day: "2-digit",
-        }).format(new Date(dateStr));
-    };
-
-    const getTypeLabel = (type: string) => {
-        switch (type) {
-            case "sub":
-                return "اشتراك";
-            case "ins":
-                return "تأمين";
-            default:
-                return "مخيم / عطلة";
-        }
-    };
-
-    const getTypeBadgeVariant = (type: string) => {
-        switch (type) {
-            case "sub":
-                return "default";
-            case "ins":
-                return "secondary";
-            default:
-                return "outline";
-        }
-    };
-
-    const getStatusBadge = (status: string) => {
-        switch (status) {
-            case "in_time":
-                return <Badge variant="default" className="bg-green-500">في الوقت</Badge>;
-            case "late":
-                return <Badge variant="destructive">متأخر</Badge>;
-            case "early":
-                return <Badge variant="secondary">مبكر</Badge>;
-            default:
-                return <Badge variant="outline">{status}</Badge>;
-        }
-    };
+    const tone = balanceTone(student.sessions_credit, student.subscription);
+    const name = `${student.first_name} ${student.last_name}`;
+    const errorList = [...new Set(Object.values(errors))];
 
     return (
         <DashboardLayout user={auth.user}>
-            <Head title={`دفع الطالب - ${student.first_name} ${student.last_name}`} />
+            <Head title={`دفع ${name}`} />
+            <PageHeader
+                title="دفع الطالب"
+                breadcrumbs={[
+                    { label: "الطلاب", href: route("students.index") },
+                    { label: name, href: route("students.show", student.id) },
+                ]}
+                description={[name, student.club?.name].filter(Boolean).join(" · ")}
+            />
 
-            <div className="flex flex-col gap-8">
-                {/* Header */}
-                <div>
-                    <h1 className="text-3xl font-bold text-gray-900">دفع الطالب</h1>
-                    <p className="text-gray-600 mt-1">
-                        {student.first_name} {student.last_name}
-                    </p>
-                </div>
-
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-                    {/* Left Side (RTL: appears on right) - Stats Cards + Payment Form */}
-                    <div className="flex flex-col gap-6">
-                        {/* Stats Cards - Side by Side */}
-                        <div className="grid grid-cols-2 gap-4">
-                            {/* Credit Balance */}
-                            <div className={`bg-white shadow rounded-lg p-4 border-r-4 ${
-                                student.subscription === 0
-                                    ? 'border-blue-500'
-                                    : student.sessions_credit < 0
-                                        ? 'border-red-500'
-                                        : student.sessions_credit < 4
-                                            ? 'border-yellow-500'
-                                            : 'border-green-500'
-                            }`}>
-                                <div className="flex items-center gap-2 text-sm text-gray-500">
-                                    <CreditCard className="h-4 w-4" />
-                                    رصيد الحصص
-                                </div>
-                                <div className="flex items-baseline gap-2 mt-1">
-                                    <span className={`text-3xl font-bold ${
-                                        student.subscription === 0
-                                            ? 'text-blue-600'
-                                            : student.sessions_credit < 0
-                                                ? 'text-red-600'
-                                                : student.sessions_credit < 4
-                                                    ? 'text-yellow-600'
-                                                    : 'text-green-600'
-                                    }`}>
-                                        {student.subscription === 0 ? '∞' : student.sessions_credit}
-                                    </span>
-                                    {student.subscription !== 0 && (
-                                        <span className="text-sm text-gray-500">حصة</span>
-                                    )}
-                                </div>
-                                {student.subscription === 0 && (
-                                    <p className="text-xs text-blue-500 mt-1">اشتراك مجاني</p>
+            <div className="grid items-start gap-4 lg:grid-cols-2">
+                <div className="flex min-w-0 flex-col gap-4">
+                    <div className="grid grid-cols-2 gap-4">
+                        <div className="rounded-xl border bg-card p-4">
+                            <div className="text-body-sm text-fg-muted">رصيد الحصص</div>
+                            <div className={cn("flex items-baseline gap-2", BALANCE[tone].text)}>
+                                {!exempt && (
+                                    <bdi dir="ltr" className="font-display text-num-lg font-bold">
+                                        {student.sessions_credit}
+                                    </bdi>
                                 )}
-                                {student.subscription !== 0 && data.expect?.sessions ? (
-                                    <p className="text-xs text-gray-500 mt-1">
-                                        بعد الدفع: <span className="font-semibold text-green-600">{student.sessions_credit + data.expect.sessions}</span> حصة
-                                    </p>
-                                ) : null}
-                            </div>
-
-                            {/* Subscription Amount */}
-                            <div className="bg-white shadow rounded-lg p-4 border-r-4 border-gray-300">
-                                <div className="flex items-center gap-2 text-sm text-gray-500">
-                                    <Banknote className="h-4 w-4" />
-                                    الاشتراك الشهري
-                                </div>
-                                <div className="text-2xl font-bold mt-1">
-                                    {student.subscription === 0 ? (
-                                        <span className="text-blue-600">معفى</span>
-                                    ) : (
-                                        formatCurrency(student.subscription)
-                                    )}
-                                </div>
+                                <span className="text-body-sm">{BALANCE[tone].label}</span>
                             </div>
                         </div>
+                        <div className="rounded-xl border bg-card p-4">
+                            <div className="text-body-sm text-fg-muted">الاشتراك الشهري</div>
+                            <div className="font-display text-num-lg font-bold">
+                                {exempt ? "معفى" : money(student.subscription)}
+                            </div>
+                        </div>
+                    </div>
 
-                        {/* Payment Form */}
-                        <div className="bg-white shadow rounded-lg p-6">
-                            <h2 className="text-lg font-semibold mb-4">دفعة جديدة</h2>
-                            <Tabs
-                                defaultValue={student.subscription == 0 ? "ins" : "sub"}
-                                dir="rtl"
-                            >
-                                <TabsList className="w-full mb-4">
-                                    <TabsTrigger
-                                        disabled={student.subscription == 0}
-                                        onClick={() => handleTypeChange("sub")}
-                                        value="sub"
-                                        className="flex-1"
-                                    >
-                                        <Banknote className="h-4 w-4 ml-2" />
-                                        الاشتراك
-                                    </TabsTrigger>
-                                    <TabsTrigger
-                                        onClick={() => handleTypeChange("ins")}
-                                        value="ins"
-                                        className="flex-1"
-                                    >
-                                        <Shield className="h-4 w-4 ml-2" />
-                                        التأمين
-                                    </TabsTrigger>
-                                </TabsList>
+                    <SectionCard title="دفعة جديدة">
+                        <form onSubmit={submit} className="flex flex-col gap-5">
+                            <Segmented
+                                label="نوع الدفعة"
+                                value={data.type}
+                                onValueChange={setType}
+                                options={[
+                                    { value: "sub", label: "الاشتراك", disabled: exempt },
+                                    { value: "ins", label: "التأمين" },
+                                ]}
+                            />
 
-                                <TabsContent value="sub">
-                                    <div className="flex flex-col gap-4">
-                                        {Object.keys(errors).length > 0 && data.type === "sub" && (
-                                            <div className="bg-red-50 border border-red-200 rounded-lg p-3">
-                                                <p className="text-sm font-medium text-red-700 mb-1">يرجى تصحيح الأخطاء التالية:</p>
-                                                <ul className="list-disc list-inside text-sm text-red-600 space-y-1">
-                                                    {Object.values(errors).map((error, i) => (
-                                                        <li key={i}>{error}</li>
-                                                    ))}
-                                                </ul>
-                                            </div>
-                                        )}
-                                        {/* Quick Select Buttons */}
-                                        <div>
-                                            <label className="text-sm font-medium text-gray-700 mb-2 block">
-                                                اختيار سريع
-                                            </label>
-                                            <div className="flex gap-2">
-                                                {[1, 2, 3].map((months) => (
+                            {errorList.length > 0 && (
+                                <Banner tone="danger" title="لم تُسجَّل الدفعة">
+                                    {errorList.map((error) => (
+                                        <p key={error}>{error}</p>
+                                    ))}
+                                </Banner>
+                            )}
+
+                            {data.type === "sub" ? (
+                                <>
+                                    <Field label="اختيار سريع">
+                                        <div className="grid grid-cols-3 gap-2">
+                                            {[1, 2, 3].map((months) => {
+                                                const selected = data.value === student.subscription * months;
+                                                return (
                                                     <Button
                                                         key={months}
                                                         type="button"
-                                                        variant={data.value === student.subscription * months ? "default" : "outline"}
-                                                        size="sm"
-                                                        className="flex-1"
-                                                        onClick={() => handleValueChange(student.subscription * months)}
+                                                        variant={selected ? "default" : "outline"}
+                                                        aria-pressed={selected}
+                                                        onClick={() => setValue(student.subscription * months)}
                                                     >
-                                                        {months} {months === 1 ? 'شهر' : 'أشهر'}
+                                                        {monthsLabel(months)}
                                                     </Button>
-                                                ))}
-                                            </div>
+                                                );
+                                            })}
                                         </div>
-
-                                        <div>
-                                            <label className="text-sm font-medium text-gray-700 mb-1 block">
-                                                المبلغ
-                                            </label>
-                                            <Input
-                                                type="number"
-                                                placeholder="أدخل المبلغ..."
-                                                value={data.value}
-                                                onChange={(e) => handleValueChange(+e.target.value)}
-                                            />
-                                        </div>
-
-                                        {data.expect && (
-                                            <div className="bg-gray-50 rounded-lg p-4 space-y-2">
-                                                <div className="flex justify-between text-sm">
-                                                    <span className="text-gray-500">المدة:</span>
-                                                    <span className="font-medium">{data.expect.duration} شهر</span>
-                                                </div>
-                                                <div className="flex justify-between text-sm">
-                                                    <span className="text-gray-500">الحصص:</span>
-                                                    <span className="font-medium">{data.expect.sessions} حصة</span>
-                                                </div>
-                                                <div className="flex justify-between text-sm">
-                                                    <span className="text-gray-500">من:</span>
-                                                    <span className="font-medium">{formatDateShort(data.expect.start_at)}</span>
-                                                </div>
-                                                <div className="flex justify-between text-sm">
-                                                    <span className="text-gray-500">إلى:</span>
-                                                    <span className="font-medium">{formatDateShort(data.expect.end_at)}</span>
-                                                </div>
-                                            </div>
+                                    </Field>
+                                    <Field
+                                        label="المبلغ (د.ج)"
+                                        htmlFor="value"
+                                        hint="يُحسب من عدد الأشهر، ويمكن تعديله."
+                                        error={errors.value}
+                                    >
+                                        <Input
+                                            id="value"
+                                            inputMode="numeric"
+                                            pattern="[0-9]*"
+                                            value={data.value === 0 ? "" : data.value}
+                                            placeholder="0"
+                                            onChange={(event) =>
+                                                setValue(Number(event.target.value.replace(/\D/g, "")))
+                                            }
+                                        />
+                                    </Field>
+                                    <DetailList className="rounded-lg bg-subtle p-4">
+                                        <DetailRow label="المدة">
+                                            {data.expect.duration > 0 ? monthsLabel(data.expect.duration) : "-"}
+                                        </DetailRow>
+                                        <DetailRow label="الحصص المضافة">
+                                            {sessionsLabel(data.expect.sessions)}
+                                        </DetailRow>
+                                        <DetailRow label="الرصيد بعد الدفع">
+                                            <bdi dir="ltr">{student.sessions_credit + data.expect.sessions}</bdi>
+                                        </DetailRow>
+                                        <DetailRow label="الفترة">
+                                            {shortDate(data.expect.start_at)} إلى {shortDate(data.expect.end_at)}
+                                        </DetailRow>
+                                    </DetailList>
+                                    <Button size="lg" disabled={processing || data.value <= 0}>
+                                        {processing ? (
+                                            <Loader2 className="h-4 w-4 animate-spin" />
+                                        ) : (
+                                            <Wallet className="h-4 w-4" />
                                         )}
-
-                                        <Button
-                                            className="w-full"
-                                            onClick={() => post(`/students/${student.id}/payment`)}
-                                            disabled={!data.value || data.value <= 0}
-                                        >
-                                            <Banknote className="h-4 w-4 ml-2" />
-                                            تأكيد الدفع
-                                        </Button>
-                                        {errors.value && (
-                                            <span className="text-red-500 text-sm">{errors.value}</span>
+                                        تأكيد الدفع{data.value > 0 && ` · ${money(data.value)}`}
+                                    </Button>
+                                </>
+                            ) : (
+                                <>
+                                    {!insurance.open && (
+                                        <Banner title={`الطالب مؤمّن حتى ${shortDate(student.insurance_expire_at)}`}>
+                                            يمكن تجديد التأمين في شهره الأخير أو بعد انتهائه.
+                                        </Banner>
+                                    )}
+                                    <Field label="المبلغ" htmlFor="insurance" hint="مبلغ التأمين ثابت.">
+                                        <Input id="insurance" value={money(INSURANCE_FEE)} disabled />
+                                    </Field>
+                                    <DetailList className="rounded-lg bg-subtle p-4">
+                                        <DetailRow label="ساري حتى">{shortDate(insurance.until)}</DetailRow>
+                                        <DetailRow label="الحالة الحالية">
+                                            <InsuranceState expiresAt={student.insurance_expire_at} />
+                                        </DetailRow>
+                                    </DetailList>
+                                    <Button size="lg" disabled={processing || !insurance.open}>
+                                        {processing ? (
+                                            <Loader2 className="h-4 w-4 animate-spin" />
+                                        ) : (
+                                            <ShieldCheck className="h-4 w-4" />
                                         )}
-                                    </div>
-                                </TabsContent>
-
-                                <TabsContent value="ins">
-                                    <div className="flex flex-col gap-4">
-                                        {Object.keys(errors).length > 0 && data.type === "ins" && (
-                                            <div className="bg-red-50 border border-red-200 rounded-lg p-3">
-                                                <p className="text-sm font-medium text-red-700 mb-1">يرجى تصحيح الأخطاء التالية:</p>
-                                                <ul className="list-disc list-inside text-sm text-red-600 space-y-1">
-                                                    {Object.values(errors).map((error, i) => (
-                                                        <li key={i}>{error}</li>
-                                                    ))}
-                                                </ul>
-                                            </div>
-                                        )}
-                                        {!canPayInsurance && (
-                                            <div className="bg-amber-50 border border-amber-200 rounded-lg p-3">
-                                                <p className="text-sm text-amber-700">
-                                                    الطالب مؤمّن حتى {formatDateShort(student.insurance_expire_at || "")}
-                                                </p>
-                                                <p className="text-xs text-amber-600 mt-1">
-                                                    يمكن تجديد التأمين في الشهر الأخير فقط
-                                                </p>
-                                            </div>
-                                        )}
-
-                                        <div>
-                                            <label className="text-sm font-medium text-gray-700 mb-1 block">
-                                                المبلغ
-                                            </label>
-                                            <Input value={200} disabled />
-                                            <p className="text-xs text-gray-500 mt-1">مبلغ التأمين ثابت</p>
-                                        </div>
-
-                                        <div className="bg-gray-50 rounded-lg p-4 space-y-2">
-                                            {student.insurance_expire_at && (
-                                                <div className="flex justify-between text-sm">
-                                                    <span className="text-gray-500">التأمين الحالي:</span>
-                                                    <span className="font-medium">
-                                                        {formatDateShort(student.insurance_expire_at)}
-                                                    </span>
-                                                </div>
-                                            )}
-                                            <div className="flex justify-between text-sm">
-                                                <span className="text-gray-500">ساري حتى:</span>
-                                                <span className="font-medium">
-                                                    {formatDateShort(calculateInsuranceEndDate.toISOString())}
-                                                </span>
-                                            </div>
-                                        </div>
-
-                                        <Button
-                                            className="w-full"
-                                            onClick={() => post(`/students/${student.id}/payment`)}
-                                            disabled={!canPayInsurance}
-                                        >
-                                            <Shield className="h-4 w-4 ml-2" />
-                                            تأكيد دفع التأمين
-                                        </Button>
-                                        {errors.value && (
-                                            <span className="text-red-500 text-sm">{errors.value}</span>
-                                        )}
-                                    </div>
-                                </TabsContent>
-                            </Tabs>
-                        </div>
-                    </div>
-
-                    {/* Right Side (RTL: appears on left) - Payment History */}
-                    <div className="bg-white shadow rounded-lg p-6">
-                        <h2 className="text-lg font-semibold mb-4">سجل المدفوعات</h2>
-
-                        {/* Filters */}
-                        <div className="flex flex-wrap gap-4 mb-4">
-                            {/* Type Filter */}
-                            <div className="flex flex-col gap-1">
-                                <label className="text-xs text-gray-500">النوع</label>
-                                <Select dir="rtl" value={typeFilter} onValueChange={(v) => handleFilterChange('type', v)}>
-                                    <SelectTrigger className="w-28">
-                                        <SelectValue placeholder="الكل" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="all">الكل</SelectItem>
-                                        <SelectItem value="sub">اشتراك</SelectItem>
-                                        <SelectItem value="ins">تأمين</SelectItem>
-                                    </SelectContent>
-                                </Select>
-                            </div>
-
-                            {/* User Filter */}
-                            <div className="flex flex-col gap-1">
-                                <label className="text-xs text-gray-500">بواسطة</label>
-                                <Select dir="rtl" value={userFilter} onValueChange={(v) => handleFilterChange('user', v)}>
-                                    <SelectTrigger className="w-40">
-                                        <SelectValue placeholder="الكل" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="all">الكل</SelectItem>
-                                        {uniqueUsers.map(user => (
-                                            <SelectItem key={user.id} value={user.id.toString()}>
-                                                <div className="flex items-center gap-2">
-                                                    <Avatar
-                                                        user={user}
-                                                        size="xs"
-                                                    />
-                                                    {user.name}
-                                                </div>
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
-                            </div>
-
-                            {/* Sort Order */}
-                            <div className="flex flex-col gap-1">
-                                <label className="text-xs text-gray-500">الترتيب</label>
-                                <Select dir="rtl" value={sortOrder} onValueChange={(v) => handleFilterChange('sort', v)}>
-                                    <SelectTrigger className="w-32">
-                                        <SelectValue placeholder="الأحدث" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="date_desc">الأحدث أولاً</SelectItem>
-                                        <SelectItem value="date_asc">الأقدم أولاً</SelectItem>
-                                    </SelectContent>
-                                </Select>
-                            </div>
-                        </div>
-                        {payments.length > 0 ? (
-                            <TooltipProvider>
-                                <div className="overflow-x-auto">
-                                    <Table>
-                                        <TableHeader>
-                                            <TableRow>
-                                                <TableHead className="text-right">النوع</TableHead>
-                                                <TableHead className="text-right">المبلغ</TableHead>
-                                                <TableHead className="text-right">الفترة</TableHead>
-                                                <TableHead className="text-right">بواسطة</TableHead>
-                                                <TableHead className="text-right">التاريخ</TableHead>
-                                            </TableRow>
-                                        </TableHeader>
-                                        <TableBody>
-                                            {paginatedPayments.map((payment) => (
-                                                <TableRow key={payment.id}>
-                                                    <TableCell>
-                                                        <Badge variant={getTypeBadgeVariant(payment.type) as any}>
-                                                            {getTypeLabel(payment.type)}
-                                                        </Badge>
-                                                    </TableCell>
-                                                    <TableCell className="font-medium">
-                                                        {formatCurrency(payment.value)}
-                                                    </TableCell>
-                                                    <TableCell className="text-sm text-gray-500">
-                                                        <div className="flex flex-col">
-                                                            <span>{formatDateShort(payment.start_at)}</span>
-                                                            <span className="text-xs">إلى {formatDateShort(payment.end_at)}</span>
-                                                        </div>
-                                                    </TableCell>
-                                                    <TableCell>
-                                                        <Tooltip>
-                                                            <TooltipTrigger asChild>
-                                                                <div className="flex items-center gap-2 text-sm text-gray-600 cursor-pointer hover:text-gray-900 transition-colors">
-                                                                    {payment.user ? (
-                                                                        <Avatar
-                                                                            user={payment.user}
-                                                                            size="xs"
-                                                                        />
-                                                                    ) : null}
-                                                                    {payment.user?.name || "غير معروف"}
-                                                                </div>
-                                                            </TooltipTrigger>
-                                                            <TooltipContent side="top" className="text-right">
-                                                                {payment.user ? (
-                                                                    <div className="space-y-1">
-                                                                        <p className="font-medium">
-                                                                            {payment.user.name} {payment.user.last_name || ""}
-                                                                        </p>
-                                                                        {payment.user.role && (
-                                                                            <p className="text-xs text-gray-400">
-                                                                                {getRoleLabel(payment.user.role)}
-                                                                            </p>
-                                                                        )}
-                                                                        {payment.user.phone && (
-                                                                            <p className="text-xs text-gray-400" dir="ltr">
-                                                                                {payment.user.phone}
-                                                                            </p>
-                                                                        )}
-                                                                    </div>
-                                                                ) : (
-                                                                    <p>غير معروف</p>
-                                                                )}
-                                                            </TooltipContent>
-                                                        </Tooltip>
-                                                    </TableCell>
-                                                    <TableCell className="text-sm text-gray-500">
-                                                        {formatDateShort(payment.created_at)}
-                                                    </TableCell>
-                                                </TableRow>
-                                            ))}
-                                        </TableBody>
-                                    </Table>
-                                </div>
-
-                                {/* Pagination */}
-                                {totalPages > 1 && (
-                                    <div className="flex items-center justify-between mt-4 pt-4 border-t">
-                                        <p className="text-sm text-gray-500">
-                                            عرض {startIndex + 1} - {Math.min(startIndex + itemsPerPage, filteredPayments.length)} من {filteredPayments.length}
-                                        </p>
-                                        <div className="flex items-center gap-2">
-                                            <Button
-                                                variant="outline"
-                                                size="sm"
-                                                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                                                disabled={currentPage === 1}
-                                            >
-                                                <ChevronRight className="h-4 w-4" />
-                                            </Button>
-                                            <span className="text-sm text-gray-600">
-                                                {currentPage} / {totalPages}
-                                            </span>
-                                            <Button
-                                                variant="outline"
-                                                size="sm"
-                                                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                                                disabled={currentPage === totalPages}
-                                            >
-                                                <ChevronLeft className="h-4 w-4" />
-                                            </Button>
-                                        </div>
-                                    </div>
-                                )}
-                            </TooltipProvider>
-                        ) : (
-                            <div className="text-center py-8 text-gray-500">
-                                <Banknote className="h-12 w-12 mx-auto mb-2 opacity-50" />
-                                <p>لا توجد مدفوعات سابقة</p>
-                            </div>
-                        )}
-
-                        {/* No results message */}
-                        {payments.length > 0 && filteredPayments.length === 0 && (
-                            <div className="text-center py-8 text-gray-500">
-                                <Banknote className="h-12 w-12 mx-auto mb-2 opacity-50" />
-                                <p>لا توجد مدفوعات مطابقة للفلاتر المحددة</p>
-                            </div>
-                        )}
-                    </div>
+                                        تأكيد دفع التأمين · {money(INSURANCE_FEE)}
+                                    </Button>
+                                </>
+                            )}
+                        </form>
+                    </SectionCard>
                 </div>
+
+                <PaymentHistory payments={payments} />
             </div>
         </DashboardLayout>
+    );
+}
+
+function InsuranceState({ expiresAt }: { expiresAt: string | null }) {
+    if (!expiresAt) {
+        return <span className="text-danger-fg">غير مدفوع</span>;
+    }
+    return new Date() > new Date(expiresAt) ? (
+        <span className="text-danger-fg">منتهٍ منذ {shortDate(expiresAt)}</span>
+    ) : (
+        <>ساري حتى {shortDate(expiresAt)}</>
+    );
+}
+
+function PaymentHistory({ payments }: { payments: Payment[] }) {
+    const [type, setType] = useState("all");
+    const [userId, setUserId] = useState("all");
+    const [order, setOrder] = useState("newest");
+    const [page, setPage] = useState(1);
+
+    const users = useMemo(
+        () => [...new Map(payments.flatMap(({ user }) => (user ? [[user.id, user] as const] : []))).values()],
+        [payments]
+    );
+
+    const filtered = useMemo(
+        () =>
+            payments
+                .filter((payment) => type === "all" || payment.type === type)
+                .filter((payment) => userId === "all" || String(payment.user_id) === userId)
+                .sort((a, b) => {
+                    const difference = new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
+                    return order === "newest" ? -difference : difference;
+                }),
+        [payments, type, userId, order]
+    );
+
+    const pages = Math.max(1, Math.ceil(filtered.length / PER_PAGE));
+    const current = Math.min(page, pages);
+    const visible = filtered.slice((current - 1) * PER_PAGE, current * PER_PAGE);
+
+    const choose = (setter: (value: string) => void) => (value: string) => {
+        setter(value);
+        setPage(1);
+    };
+
+    if (payments.length === 0) {
+        return (
+            <SectionCard title="سجل المدفوعات">
+                <EmptyState
+                    icon={Receipt}
+                    title="لا مدفوعات بعد"
+                    description="تظهر هنا الدفعات بعد تسجيل أول دفعة لهذا الطالب."
+                />
+            </SectionCard>
+        );
+    }
+
+    return (
+        <SectionCard title="سجل المدفوعات">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                <HistoryFilter
+                    label="النوع"
+                    value={type}
+                    onChange={choose(setType)}
+                    options={[
+                        { value: "all", label: "الكل" },
+                        { value: "sub", label: "اشتراك" },
+                        { value: "ins", label: "تأمين" },
+                    ]}
+                />
+                <HistoryFilter
+                    label="بواسطة"
+                    value={userId}
+                    onChange={choose(setUserId)}
+                    options={[
+                        { value: "all", label: "الكل" },
+                        ...users.map((user) => ({
+                            value: String(user.id),
+                            label: `${user.name} ${user.last_name ?? ""}`.trim(),
+                        })),
+                    ]}
+                />
+                <HistoryFilter
+                    label="الترتيب"
+                    value={order}
+                    onChange={choose(setOrder)}
+                    options={[
+                        { value: "newest", label: "الأحدث أولًا" },
+                        { value: "oldest", label: "الأقدم أولًا" },
+                    ]}
+                />
+            </div>
+
+            {visible.length === 0 ? (
+                <EmptyState icon={Receipt} title="لا مدفوعات بهذه المرشّحات" className="py-6" />
+            ) : (
+                <ul className="divide-y border-y">
+                    {visible.map((payment) => {
+                        const Icon = payment.type === "ins" ? ShieldCheck : ReceiptText;
+                        return (
+                            <li key={payment.id} className="flex items-center gap-3 py-3">
+                                <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-subtle text-fg-secondary">
+                                    <Icon className="h-4 w-4" strokeWidth={1.75} aria-hidden />
+                                </span>
+                                <div className="min-w-0 flex-1">
+                                    <div className="text-sm font-semibold">
+                                        {TYPE_LABEL[payment.type] ?? "مخيم / عطلة"}
+                                    </div>
+                                    <div className="text-body-xs text-fg-muted">
+                                        {shortDate(payment.created_at)} ·{" "}
+                                        <span
+                                            title={
+                                                payment.user
+                                                    ? [roleLabel(payment.user.role), payment.user.phone]
+                                                          .filter(Boolean)
+                                                          .join(" · ")
+                                                    : undefined
+                                            }
+                                        >
+                                            {payment.user
+                                                ? `${payment.user.name} ${payment.user.last_name ?? ""}`.trim()
+                                                : "غير معروف"}
+                                        </span>
+                                    </div>
+                                    <div className="text-body-xs text-fg-muted">
+                                        من {shortDate(payment.start_at)} إلى {shortDate(payment.end_at)}
+                                    </div>
+                                </div>
+                                <div className="flex shrink-0 flex-col items-end gap-1">
+                                    <span className="font-display text-num-sm font-bold">{money(payment.value)}</span>
+                                    <Badge dot variant="success">
+                                        مدفوع
+                                    </Badge>
+                                </div>
+                            </li>
+                        );
+                    })}
+                </ul>
+            )}
+
+            {pages > 1 && (
+                <div className="flex items-center justify-between text-body-sm text-fg-muted">
+                    <span>
+                        الصفحة {current} من {pages}
+                    </span>
+                    <div className="flex gap-1">
+                        <Button
+                            variant="outline"
+                            size="icon"
+                            className="size-9"
+                            aria-label="الصفحة السابقة"
+                            disabled={current === 1}
+                            onClick={() => setPage(current - 1)}
+                        >
+                            <ChevronRight className="h-4 w-4" />
+                        </Button>
+                        <Button
+                            variant="outline"
+                            size="icon"
+                            className="size-9"
+                            aria-label="الصفحة التالية"
+                            disabled={current === pages}
+                            onClick={() => setPage(current + 1)}
+                        >
+                            <ChevronLeft className="h-4 w-4" />
+                        </Button>
+                    </div>
+                </div>
+            )}
+        </SectionCard>
+    );
+}
+
+function HistoryFilter({
+    label,
+    value,
+    onChange,
+    options,
+}: {
+    label: string;
+    value: string;
+    onChange: (value: string) => void;
+    options: { value: string; label: string }[];
+}) {
+    return (
+        <Field label={label}>
+            <Select value={value} onValueChange={onChange}>
+                <SelectTrigger aria-label={label}>
+                    <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                    {options.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                            {option.label}
+                        </SelectItem>
+                    ))}
+                </SelectContent>
+            </Select>
+        </Field>
     );
 }
