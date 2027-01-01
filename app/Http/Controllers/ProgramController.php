@@ -25,8 +25,18 @@ class ProgramController extends Controller
      */
     private function authorizeProgramAccess(Program $program): void
     {
-        if (! Auth::user()->canAccess($program->club_id, $program->category_id)) {
+        if (! Auth::user()->canViewProgram($program)) {
             abort(403, 'غير مصرح لك بالوصول إلى هذا البرنامج');
+        }
+    }
+
+    /**
+     * Changing a program. A user limited to some groups cannot change a program of the whole class.
+     */
+    private function authorizeProgramManagement(Program $program): void
+    {
+        if (! Auth::user()->canManageProgram($program)) {
+            abort(403, 'غير مصرح لك بتعديل هذا البرنامج');
         }
     }
 
@@ -35,10 +45,14 @@ class ProgramController extends Controller
     {
         $perPage = 5;
 
-        $programs = Auth::user()->constrainQuery(Program::with(['subject', 'club', 'category']))
+        $programs = Auth::user()->constrainPrograms(Program::with(['subject', 'club', 'category']))
             ->orderBy('created_at', 'desc')
             ->paginate($perPage)
             ->withQueryString();
+
+        $programs->getCollection()->each(
+            fn (Program $program) => $program->setAttribute('can_manage', Auth::user()->canManageProgram($program))
+        );
 
         return Inertia::render('Dashboard/Program/Index', [
             'programs' => $programs,
@@ -88,11 +102,17 @@ class ProgramController extends Controller
     {
         $this->authorizeProgramAccess($program);
 
+        // A user limited to some groups counts only their own students in a program of the whole class.
+        $ownGroupIds = Auth::user()->allowedGroupIds($program->club_id, $program->category_id);
+
         $program->load([
             'subject',
             'club',
             'category',
-            'sessions' => fn ($q) => $q->withCount('attendances'),
+            'sessions' => fn ($q) => $q->withCount([
+                'attendances' => fn ($attendances) => $attendances
+                    ->when($ownGroupIds !== null, fn ($own) => $own->whereIn('group_id', $ownGroupIds)),
+            ]),
         ]);
         $now = now();
 
@@ -100,6 +120,7 @@ class ProgramController extends Controller
             ->where('club_id', $program->club_id)
             ->where('category_id', $program->category_id)
             ->when($program->group_id, fn ($q) => $q->where('group_id', $program->group_id))
+            ->when($ownGroupIds !== null, fn ($q) => $q->whereIn('group_id', $ownGroupIds))
             ->count();
 
         $futureSessions = $program->sessions
@@ -138,6 +159,7 @@ class ProgramController extends Controller
             'start_date' => $program->start_date ? $program->start_date->format('d/m/Y') : null,
             'end_date' => $program->end_date ? $program->end_date->format('d/m/Y') : null,
             'days_of_week' => $program->days_of_week,
+            'can_manage' => Auth::user()->canManageProgram($program),
 
             // الجلسات القادمة
             'future_sessions' => $futureSessions->map($mapSession),
@@ -153,7 +175,7 @@ class ProgramController extends Controller
 
     public function edit(Program $program)
     {
-        $this->authorizeProgramAccess($program);
+        $this->authorizeProgramManagement($program);
 
         $program->load('sessions');
 
@@ -220,7 +242,7 @@ class ProgramController extends Controller
     // تحديث برنامج
     public function update(Request $request, Program $program)
     {
-        $this->authorizeProgramAccess($program);
+        $this->authorizeProgramManagement($program);
 
         if (! Auth::user()->canAccess((int) $request->input('club_id', $program->club_id), (int) $request->input('category_id', $program->category_id))) {
             return redirect()->back()->withInput()->withErrors(['category_id' => self::FORBIDDEN_CATEGORY_MESSAGE]);
@@ -246,7 +268,7 @@ class ProgramController extends Controller
     // حذف برنامج
     public function destroy(Program $program)
     {
-        $this->authorizeProgramAccess($program);
+        $this->authorizeProgramManagement($program);
 
         (new DeleteProgramAction)->execute($program, Auth::user());
 

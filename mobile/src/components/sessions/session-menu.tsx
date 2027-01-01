@@ -83,6 +83,10 @@ export function SessionMenu({ session, withAutoScroll = false, onCanceled }: Ses
   };
 
   const makeOptional = !session.is_optional;
+  // A user limited to some groups records their students in a whole-class session but cannot change it.
+  const canManage = session.program?.can_manage !== false;
+
+  if (!canManage && !withAutoScroll) return null;
 
   return (
     <>
@@ -96,28 +100,32 @@ export function SessionMenu({ session, withAutoScroll = false, onCanceled }: Ses
         />
         <SheetBody>
           <Group>
-            <GroupRow
-              icon="calendar"
-              title="تعديل الموعد"
-              caption="التاريخ ووقت البداية والنهاية"
-              onPress={() => setStep('edit')}
-              testID="session-edit"
-            />
-            <Pressable
-              onPress={() => setStep('optional')}
-              style={({ pressed }) => [styles.row, pressed && { backgroundColor: theme.subtle }]}
-              accessibilityRole="switch"
-              accessibilityState={{ checked: session.is_optional }}
-              testID="session-optional">
-              <Icon name="shieldCheck" size={20} color={theme.fgSecondary} />
-              <View style={styles.fill}>
-                <Txt weight={500}>حصة اختيارية</Txt>
-                <Txt variant="bodyXs" color={theme.fgMuted}>
-                  لا تُخصم من رصيد الطلاب
-                </Txt>
-              </View>
-              <SwitchMark on={session.is_optional} />
-            </Pressable>
+            {canManage ? (
+              <GroupRow
+                icon="calendar"
+                title="تعديل الموعد"
+                caption="التاريخ ووقت البداية والنهاية"
+                onPress={() => setStep('edit')}
+                testID="session-edit"
+              />
+            ) : null}
+            {canManage ? (
+              <Pressable
+                onPress={() => setStep('optional')}
+                style={({ pressed }) => [styles.row, pressed && { backgroundColor: theme.subtle }]}
+                accessibilityRole="switch"
+                accessibilityState={{ checked: session.is_optional }}
+                testID="session-optional">
+                <Icon name="shieldCheck" size={20} color={theme.fgSecondary} />
+                <View style={styles.fill}>
+                  <Txt weight={500}>حصة اختيارية</Txt>
+                  <Txt variant="bodyXs" color={theme.fgMuted}>
+                    لا تُخصم من رصيد الطلاب
+                  </Txt>
+                </View>
+                <SwitchMark on={session.is_optional} />
+              </Pressable>
+            ) : null}
             {withAutoScroll ? (
               <Pressable
                 onPress={() => setAutoScroll(!autoScroll)}
@@ -137,7 +145,7 @@ export function SessionMenu({ session, withAutoScroll = false, onCanceled }: Ses
             ) : null}
             {canceled ? (
               <GroupRow icon="ban" title="الحصة ملغاة" caption="لا تظهر في قائمة الحصص" />
-            ) : (
+            ) : !canManage ? null : (
               <GroupRow
                 icon="ban"
                 title="إلغاء الحصة"

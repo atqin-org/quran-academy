@@ -41,7 +41,7 @@ class StudentController extends Controller
 
         $students = $request->boolean('archived') ? Student::onlyTrashed() : Student::query();
 
-        $query = $request->user()->constrainQuery(self::progressQuery($students))
+        $query = $request->user()->constrainStudents(self::progressQuery($students))
             ->when($request->validated('search'), fn (Builder $query, string $search) => $query->searchName($search))
             ->when($request->validated('club_id'), fn (Builder $query, int|string $id) => $query->where('club_id', $id))
             ->when($request->validated('category_id'), fn (Builder $query, int|string $id) => $query->where('category_id', $id))
@@ -72,7 +72,7 @@ class StudentController extends Controller
     public function show(Request $request, Student $student): StudentDetailResource
     {
         abort_unless(
-            $request->user()->canAccess($student->club_id, $student->category_id),
+            $request->user()->canAccessStudent($student),
             403,
             'غير مصرح لك بالوصول إلى هذا الطالب'
         );
@@ -90,6 +90,7 @@ class StudentController extends Controller
     public function store(StoreStudentRequest $request, CreateStudentAction $createStudent): JsonResponse
     {
         $this->authorizeClass($request, $request->integer('club_id'), $request->integer('category_id'));
+        $this->authorizeGroup($request);
 
         try {
             $student = $createStudent->execute($request->formData());
@@ -108,8 +109,9 @@ class StudentController extends Controller
     #[PathParameter('student', 'Student id.', example: 1)]
     public function update(UpdateStudentRequest $request, Student $student, UpdateStudentAction $updateStudent): StudentDetailResource
     {
-        $this->authorizeClass($request, $student->club_id, $student->category_id);
+        abort_unless($request->user()->canAccessStudent($student), 403, 'غير مصرح لك بالوصول إلى هذا الطالب');
         $this->authorizeClass($request, $request->integer('club_id'), $request->integer('category_id'));
+        $this->authorizeGroup($request);
 
         $updateStudent->execute($student, $request->formData() + [
             'picture' => $student->picture,
@@ -129,7 +131,7 @@ class StudentController extends Controller
     public function destroy(Request $request, Student $student, ArchiveStudentAction $archiveStudent): StudentDetailResource
     {
         abort_unless(
-            $request->user()->canAccess($student->club_id, $student->category_id),
+            $request->user()->canAccessStudent($student),
             403,
             'غير مصرح لك بالوصول إلى هذا الطالب'
         );
@@ -158,6 +160,18 @@ class StudentController extends Controller
     private function authorizeClass(Request $request, ?int $clubId, ?int $categoryId): void
     {
         abort_unless($request->user()->canAccess($clubId, $categoryId), 403, 'لا تملك صلاحية على هذا القسم في هذا النادي');
+    }
+
+    /**
+     * A user limited to some groups of the class must put the student in one of them.
+     */
+    private function authorizeGroup(Request $request): void
+    {
+        $request->user()->ensureGroupAllowed(
+            $request->integer('club_id'),
+            $request->integer('category_id'),
+            $request->integer('group_id') ?: null
+        );
     }
 
     private function detail(Student $student): StudentDetailResource

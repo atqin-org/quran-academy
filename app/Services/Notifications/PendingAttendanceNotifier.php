@@ -39,7 +39,7 @@ class PendingAttendanceNotifier extends TargetedNotifier
             ->where('status', '!=', 'completed')
             ->whereDoesntHave('attendances')
             ->with([
-                'program:id,name,club_id,category_id',
+                'program:id,name,club_id,category_id,group_id',
                 'program.club:id,name',
                 'program.category:id,name',
             ])
@@ -53,6 +53,8 @@ class PendingAttendanceNotifier extends TargetedNotifier
                 'program_name' => $session->program?->name,
                 'club_id' => $session->program?->club_id,
                 'category_id' => $session->program?->category_id,
+                'group_id' => $session->program?->group_id,
+                'group_optional' => true,
                 'club_name' => $session->program?->club?->name,
                 'category_name' => $session->program?->category?->name,
                 'session_date' => $session->session_date?->toDateString(),

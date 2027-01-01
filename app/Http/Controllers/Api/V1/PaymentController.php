@@ -36,7 +36,7 @@ class PaymentController extends Controller
         $user = $request->user();
         $balance = $request->validated('balance') ?? 'all';
 
-        $students = $user->constrainQuery(StudentController::progressQuery(Student::query()))
+        $students = $user->constrainStudents(StudentController::progressQuery(Student::query()))
             ->addSelect(['last_payment_at' => Payment::query()
                 ->select('created_at')
                 ->whereColumn('payments.student_id', 'students.id')
@@ -50,7 +50,7 @@ class PaymentController extends Controller
             ->orderBy('students.id')
             ->paginate($request->integer('per_page', 20));
 
-        $count = fn (string $tier): int => $this->scopeBalance($user->constrainQuery(Student::query()), $tier)->count();
+        $count = fn (string $tier): int => $this->scopeBalance($user->constrainStudents(Student::query()), $tier)->count();
 
         return StudentListItemResource::collection($students)->additional([
             'meta' => [
@@ -62,7 +62,7 @@ class PaymentController extends Controller
                     /** @example 2 */
                     'payments_today' => Payment::query()
                         ->whereDate('created_at', now()->toDateString())
-                        ->whereIn('student_id', $user->constrainQuery(Student::query())->select('students.id'))
+                        ->whereIn('student_id', $user->constrainStudents(Student::query())->select('students.id'))
                         ->count(),
                 ],
             ],
@@ -122,7 +122,7 @@ class PaymentController extends Controller
     private function authorizeStudent(Request $request, Student $student): void
     {
         abort_unless(
-            $request->user()->canAccess($student->club_id, $student->category_id),
+            $request->user()->canAccessStudent($student),
             403,
             'غير مصرح لك بالوصول إلى هذا الطالب'
         );

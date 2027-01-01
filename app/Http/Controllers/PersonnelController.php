@@ -7,11 +7,13 @@ use App\Http\Requests\StorePersonnelRequest;
 use App\Http\Requests\UpdatePersonnelRequest;
 use App\Models\Category;
 use App\Models\Club;
+use App\Models\Group;
 use App\Models\PersonnelInvitation;
 use App\Models\PersonnelInviteSetting;
 use App\Models\User;
 use App\Notifications\Personnel\PersonnelInvited;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
 use Spatie\Activitylog\Models\Activity;
@@ -24,7 +26,7 @@ class PersonnelController extends Controller
      */
     public function index()
     {
-        $personnels = User::withTrashed()->with(['clubs', 'categoryRestrictions'])->latest()->get()->map(function ($user) {
+        $personnels = User::withTrashed()->with(['clubs', 'categoryRestrictions', 'groupRestrictions'])->latest()->get()->map(function ($user) {
             $lastActivity = Activity::where('causer_id', $user->id)
                 ->where('causer_type', User::class)
                 ->latest()
@@ -54,6 +56,7 @@ class PersonnelController extends Controller
             [
                 'clubs' => Club::all(),
                 'categories' => Category::all(),
+                'groups' => $this->groupOptions(),
             ]
         );
     }
@@ -77,7 +80,7 @@ class PersonnelController extends Controller
             'invited_at' => now(),
         ]);
 
-        $syncPersonnelAccess->execute($user, $validated['clubs'] ?? [], $validated['club_categories'] ?? []);
+        $syncPersonnelAccess->execute($user, $validated['clubs'] ?? [], $validated['club_categories'] ?? [], $validated['groups'] ?? []);
 
         $flash = $this->issueInvitation($user);
         $flash['invite_user'] = trim(($user->name ?? '').' '.($user->last_name ?? ''));
@@ -191,10 +194,35 @@ class PersonnelController extends Controller
                     ->get(['categories.id'])
                     ->groupBy(fn (Category $category) => $category->pivot->club_id)
                     ->map(fn ($categories) => $categories->pluck('id')->values()),
+                'personnelGroups' => $personnel->groupRestrictions()->pluck('groups.id')->map(fn ($id) => (int) $id)->values(),
                 'clubs' => Club::all(),
                 'categories' => Category::all(),
+                'groups' => $this->groupOptions($personnel),
             ]
         );
+    }
+
+    /**
+     * Groups an admin can limit a personnel to: the active ones, and the deleted ones the personnel is
+     * still limited to, so that an admin sees them and is the one who lifts them.
+     *
+     * @return Collection<int, array{id: int, name: string, club_id: int, category_id: int, deleted: bool}>
+     */
+    private function groupOptions(?User $personnel = null): Collection
+    {
+        $kept = $personnel?->groupRestrictions()->onlyTrashed()->pluck('groups.id')->all() ?? [];
+
+        return Group::withTrashed()
+            ->where(fn ($query) => $query->where(fn ($live) => $live->whereNull('deleted_at')->where('is_active', true))->orWhereIn('id', $kept))
+            ->orderBy('order')
+            ->get()
+            ->map(fn (Group $group): array => [
+                'id' => $group->id,
+                'name' => $group->name,
+                'club_id' => (int) $group->club_id,
+                'category_id' => (int) $group->category_id,
+                'deleted' => $group->trashed(),
+            ]);
     }
 
     /**
@@ -214,7 +242,7 @@ class PersonnelController extends Controller
             'email' => $validated['mail'],
         ]);
 
-        $syncPersonnelAccess->execute($user, $validated['clubs'] ?? [], $validated['club_categories'] ?? []);
+        $syncPersonnelAccess->execute($user, $validated['clubs'] ?? [], $validated['club_categories'] ?? [], $validated['groups'] ?? []);
 
         return redirect()->route('personnels.index')->with('success', 'تم تحديث البيانات بنجاح');
     }

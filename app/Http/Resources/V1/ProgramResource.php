@@ -72,6 +72,14 @@ class ProgramResource extends JsonResource
              * @example 34
              */
             'sessions_count' => $this->whenCounted('sessions'),
+            /**
+             * Whether this user may edit or delete the program and add, move, cancel or mark optional its sessions.
+             * False for a user limited to some groups when the program is for the whole category: they still open
+             * its sessions and record their own students. Added in API version 6; treat a missing value as true.
+             *
+             * @example true
+             */
+            'can_manage' => (bool) ($request->user()?->canManageProgram($this->resource) ?? true),
             /** Every session of the program, oldest first, canceled ones included. Only in the detail. */
             'sessions' => SessionResource::collection($this->whenLoaded('sessions')),
         ];

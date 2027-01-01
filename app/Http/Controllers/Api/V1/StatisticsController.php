@@ -38,7 +38,7 @@ class StatisticsController extends Controller
         $program = $request->validated('program_id') ? Program::query()->find($request->validated('program_id')) : null;
 
         abort_if(
-            $program && ! $user->canAccess($program->club_id, $program->category_id),
+            $program && ! $user->canViewProgram($program),
             403,
             'غير مصرح لك بالوصول إلى هذا البرنامج'
         );
@@ -188,7 +188,7 @@ class StatisticsController extends Controller
      */
     private function scopedStudents(StatisticsSummaryRequest $request, ?Program $program): Builder
     {
-        return $request->user()->constrainQuery(Student::query())
+        return $request->user()->constrainStudents(Student::query())
             ->when($request->validated('club_id'), fn (Builder $query, int|string $id) => $query->where('students.club_id', $id))
             ->when($request->validated('category_id'), fn (Builder $query, int|string $id) => $query->where('students.category_id', $id))
             ->when($program, fn (Builder $query) => $query
@@ -213,7 +213,7 @@ class StatisticsController extends Controller
      */
     private function programs(StatisticsSummaryRequest $request, ?Program $program): array
     {
-        return $request->user()->constrainQuery(Program::query())
+        return $request->user()->constrainPrograms(Program::query())
             ->when($program, fn (Builder $query) => $query->whereKey($program->id))
             ->when($request->validated('club_id'), fn (Builder $query, int|string $id) => $query->where('club_id', $id))
             ->when($request->validated('category_id'), fn (Builder $query, int|string $id) => $query->where('category_id', $id))

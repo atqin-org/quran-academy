@@ -68,6 +68,8 @@ export default function ProgramScreen() {
   }
 
   const leave = () => (router.canGoBack() ? router.back() : router.replace('/programs'));
+  // A user limited to some groups sees a whole-class program but cannot change it (`api_version` 6).
+  const canManage = program.can_manage !== false;
   const sessions = (program.sessions ?? []).filter((session) => session.status !== 'canceled');
   const canceled = (program.sessions ?? []).length - sessions.length;
   const phases = sessionPhases(sessions, deviceClock());
@@ -174,18 +176,20 @@ export default function ProgramScreen() {
         onRefresh={detail.reload}
         refreshing={detail.loading}
         footer={
-          <>
-            <Button label="حصة استثنائية" icon="plus" size="lg" onPress={() => setAdding(true)} style={styles.fill} testID="add-session" />
-            <Button
-              label="تعديل"
-              icon="pencil"
-              variant="outline"
-              size="lg"
-              onPress={() => router.push({ pathname: '/program-form', params: { id: program.id } })}
-              style={styles.fill}
-              testID="edit-program"
-            />
-          </>
+          canManage ? (
+            <>
+              <Button label="حصة استثنائية" icon="plus" size="lg" onPress={() => setAdding(true)} style={styles.fill} testID="add-session" />
+              <Button
+                label="تعديل"
+                icon="pencil"
+                variant="outline"
+                size="lg"
+                onPress={() => router.push({ pathname: '/program-form', params: { id: program.id } })}
+                style={styles.fill}
+                testID="edit-program"
+              />
+            </>
+          ) : undefined
         }>
         {program.sessions === undefined ? (
           <StateView icon="info" title="تعذّر عرض الحصص" text="سيرفر هذا النادي لا يرسل حصص البرنامج بعد." />
@@ -204,7 +208,9 @@ export default function ProgramScreen() {
             {pastList}
           </>
         )}
-        <Button label="حذف البرنامج" icon="trash" variant="dangerGhost" onPress={() => setDeleting(true)} testID="delete-program" />
+        {canManage ? (
+          <Button label="حذف البرنامج" icon="trash" variant="dangerGhost" onPress={() => setDeleting(true)} testID="delete-program" />
+        ) : null}
       </Screen>
 
       <SessionFormSheet

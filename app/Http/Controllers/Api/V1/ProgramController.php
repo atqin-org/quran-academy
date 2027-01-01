@@ -30,7 +30,7 @@ class ProgramController extends Controller
     public function index(Request $request): AnonymousResourceCollection
     {
         $programs = $request->user()
-            ->constrainQuery(Program::query())
+            ->constrainPrograms(Program::query())
             ->with(['subject', 'club', 'category', 'group'])
             ->withCount('sessions')
             ->orderBy('name')
@@ -68,7 +68,7 @@ class ProgramController extends Controller
     {
         $this->authorizeProgram($request, $program);
 
-        return $this->detail($program);
+        return $this->detail($request, $program);
     }
 
     /**
@@ -83,7 +83,7 @@ class ProgramController extends Controller
 
         $program = $createProgram->executeWithSessions($request->programData(), $request->sessions(), $request->user());
 
-        return $this->detail($program)->response()->setStatusCode(201);
+        return $this->detail($request, $program)->response()->setStatusCode(201);
     }
 
     /**
@@ -95,12 +95,12 @@ class ProgramController extends Controller
     #[PathParameter('program', 'Program id.', example: 3)]
     public function update(UpdateProgramRequest $request, Program $program, UpdateProgramAction $updateProgram): ProgramResource
     {
-        $this->authorizeProgram($request, $program);
+        $this->authorizeProgramManagement($request, $program);
         $this->authorizeClass($request, $request->integer('club_id'), $request->integer('category_id'));
 
         $updateProgram->execute($program, $request->programData(), $request->sessions(), $request->user());
 
-        return $this->detail($program);
+        return $this->detail($request, $program);
     }
 
     /**
@@ -112,7 +112,7 @@ class ProgramController extends Controller
     #[PathParameter('program', 'Program id.', example: 3)]
     public function destroy(Request $request, Program $program, DeleteProgramAction $deleteProgram): JsonResponse
     {
-        $this->authorizeProgram($request, $program);
+        $this->authorizeProgramManagement($request, $program);
 
         $deleteProgram->execute($program, $request->user());
 
@@ -124,11 +124,15 @@ class ProgramController extends Controller
 
     private function authorizeProgram(Request $request, Program $program): void
     {
-        abort_unless(
-            $request->user()->canAccess($program->club_id, $program->category_id),
-            403,
-            'غير مصرح لك بالوصول إلى هذا البرنامج'
-        );
+        abort_unless($request->user()->canViewProgram($program), 403, 'غير مصرح لك بالوصول إلى هذا البرنامج');
+    }
+
+    /**
+     * Changing a program. A user limited to some groups cannot change a program of the whole class.
+     */
+    private function authorizeProgramManagement(Request $request, Program $program): void
+    {
+        abort_unless($request->user()->canManageProgram($program), 403, 'غير مصرح لك بتعديل هذا البرنامج');
     }
 
     private function authorizeClass(Request $request, ?int $clubId, ?int $categoryId): void
@@ -136,8 +140,10 @@ class ProgramController extends Controller
         abort_unless($request->user()->canAccess($clubId, $categoryId), 403, 'لا تملك صلاحية على هذا القسم في هذا النادي');
     }
 
-    private function detail(Program $program): ProgramResource
+    private function detail(Request $request, Program $program): ProgramResource
     {
+        $user = $request->user();
+
         $program = Program::query()
             ->with([
                 'subject',
@@ -145,14 +151,14 @@ class ProgramController extends Controller
                 'category',
                 'group',
                 'sessions' => fn ($query) => $query
-                    ->withCount('attendances')
+                    ->withCount(['attendances' => fn ($attendances) => $user->constrainAttendances($attendances)])
                     ->orderBy('session_date')
                     ->orderBy('start_time')
                     ->orderBy('id'),
             ])
             ->findOrFail($program->id);
 
-        $expected = SessionController::expectedStudentsCount($program);
+        $expected = SessionController::expectedStudentsCount($program, $user);
         $program->sessions->each(fn (ProgramSession $session) => $session->setAttribute('expected_count', $expected));
 
         return new ProgramResource($program);

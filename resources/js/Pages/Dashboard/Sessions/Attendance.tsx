@@ -55,7 +55,8 @@ interface AttendancePageProps extends PageProps {
         end_time: string | null;
         is_optional: boolean;
     };
-    program: { id: number; name: string; group_name?: string | null };
+    /** `can_manage` is false for a user limited to some groups when the session is for the whole category. */
+    program: { id: number; name: string; group_name?: string | null; can_manage: boolean };
     students: Student[];
     attendees: AttendeeOption[];
     ahzab: HizbOption[];
@@ -315,13 +316,15 @@ export default function Attendance({
                         />
                     </div>
                 </div>
-                <label className="flex cursor-pointer items-center gap-4">
-                    <span>
-                        <span className="block text-sm font-semibold">حصة اختيارية</span>
-                        <span className="block text-body-xs text-fg-muted">لا تخصم من الرصيد</span>
-                    </span>
-                    <Switch checked={isOptional} onCheckedChange={toggleOptional} />
-                </label>
+                {program.can_manage && (
+                    <label className="flex cursor-pointer items-center gap-4">
+                        <span>
+                            <span className="block text-sm font-semibold">حصة اختيارية</span>
+                            <span className="block text-body-xs text-fg-muted">لا تخصم من الرصيد</span>
+                        </span>
+                        <Switch checked={isOptional} onCheckedChange={toggleOptional} />
+                    </label>
+                )}
                 <label className="flex cursor-pointer items-center gap-4">
                     <span>
                         <span className="block text-sm font-semibold">تمرير تلقائي</span>

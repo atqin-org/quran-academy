@@ -33,6 +33,8 @@ interface Program {
     category: Named | null;
     start_date: string;
     end_date: string;
+    /** False for a user limited to some groups when the program is for the whole category. */
+    can_manage: boolean;
 }
 
 interface ProgramsProps {
@@ -182,20 +184,24 @@ export default function Index({ auth, programs }: ProgramsProps) {
                                                         عرض التفاصيل
                                                     </Link>
                                                 </DropdownMenuItem>
-                                                <DropdownMenuItem asChild>
-                                                    <Link href={route("programs.edit", program.id)}>
-                                                        <Pencil className="h-4 w-4 text-fg-muted" />
-                                                        تعديل
-                                                    </Link>
-                                                </DropdownMenuItem>
-                                                <DropdownMenuSeparator />
-                                                <DropdownMenuItem
-                                                    className="text-danger-fg focus:text-danger-fg"
-                                                    onSelect={() => setToDelete(program)}
-                                                >
-                                                    <Trash2 className="h-4 w-4" />
-                                                    حذف
-                                                </DropdownMenuItem>
+                                                {program.can_manage && (
+                                                    <>
+                                                        <DropdownMenuItem asChild>
+                                                            <Link href={route("programs.edit", program.id)}>
+                                                                <Pencil className="h-4 w-4 text-fg-muted" />
+                                                                تعديل
+                                                            </Link>
+                                                        </DropdownMenuItem>
+                                                        <DropdownMenuSeparator />
+                                                        <DropdownMenuItem
+                                                            className="text-danger-fg focus:text-danger-fg"
+                                                            onSelect={() => setToDelete(program)}
+                                                        >
+                                                            <Trash2 className="h-4 w-4" />
+                                                            حذف
+                                                        </DropdownMenuItem>
+                                                    </>
+                                                )}
                                             </DropdownMenuContent>
                                         </DropdownMenu>
                                     </TableCell>

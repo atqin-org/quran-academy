@@ -231,12 +231,17 @@ function ClubList({ person }: { person: TPersonnelFormDB }) {
         const categories = (person.category_restrictions ?? []).filter(
             (category) => category.pivot.club_id === club.id
         );
+        const groups = (person.group_restrictions ?? []).filter((group) => group.club_id === club.id);
+        const limits = [
+            categories.length > 0 && `${categories.length} أقسام`,
+            groups.length > 0 && `${groups.length} أفواج`,
+        ].filter(Boolean);
         return {
             id: club.id,
-            text: categories.length > 0 ? `${club.name} · ${categories.length} أقسام` : club.name,
+            text: [club.name, ...limits].join(" · "),
             title: `${club.name}: ${
                 categories.map((category) => category.display_name ?? category.name).join("، ") || "جميع الأقسام"
-            }`,
+            }${groups.length > 0 ? ` · الأفواج: ${groups.map((group) => group.name).join("، ")}` : ""}`,
         };
     });
     const hidden = described.slice(2);
