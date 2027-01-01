@@ -15,6 +15,7 @@ import { SwitchMark } from '@/components/ui/switch';
 import { Txt } from '@/components/ui/txt';
 import { useIsTablet } from '@/hooks/use-layout';
 import { APP_VERSION, clubLabel } from '@/lib/account';
+import { setAutoScroll, useAutoScroll } from '@/lib/auto-scroll';
 import { counted } from '@/lib/labels';
 import { fullName, useAuth } from '@/store/auth-store';
 import { useCached, useSyncState } from '@/sync/hooks';
@@ -44,6 +45,7 @@ export default function SettingsScreen() {
   const theme = useTheme();
   const tablet = useIsTablet();
   const { preference, setPreference } = useThemePreference();
+  const autoScroll = useAutoScroll();
   const { account, api, signOut } = useAuth();
   const sync = useSyncState();
   const [accounts, setAccounts] = useState(false);
@@ -125,6 +127,30 @@ export default function SettingsScreen() {
     </Section>
   );
 
+  /** Phones only: the tablet shows one student at a time and has its own «الطالب التالي» button. */
+  const attendance = (
+    <Section title="الحضور">
+      <Group>
+        <Pressable
+          onPress={() => setAutoScroll(!autoScroll)}
+          style={({ pressed }) => [styles.toggle, pressed && { backgroundColor: theme.subtle }]}
+          accessibilityRole="switch"
+          accessibilityState={{ checked: autoScroll }}
+          accessibilityLabel="تمرير تلقائي بعد تسجيل الحالة"
+          testID="toggle-auto-scroll">
+          <Icon name="chevronDown" size={20} color={theme.fgSecondary} />
+          <View style={styles.fill}>
+            <Txt weight={500}>تمرير تلقائي بعد تسجيل الحالة</Txt>
+            <Txt variant="bodyXs" color={theme.fgMuted}>
+              تنتقل القائمة إلى الطالب التالي بعد كل حالة جديدة
+            </Txt>
+          </View>
+          <SwitchMark on={autoScroll} />
+        </Pressable>
+      </Group>
+    </Section>
+  );
+
   const appearance = (
     <Section title="المظهر">
       <Segmented options={APPEARANCE} value={preference} onChange={setPreference} testID="appearance" />
@@ -181,6 +207,7 @@ export default function SettingsScreen() {
           <>
             {profile}
             {notifications}
+            {attendance}
             {appearance}
             {accountSection}
             {about}

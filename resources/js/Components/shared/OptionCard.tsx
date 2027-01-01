@@ -25,7 +25,7 @@ export default function OptionCard({
     return (
         <label
             className={cn(
-                "flex cursor-pointer items-center gap-3 rounded-xl border p-4 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring",
+                "relative flex cursor-pointer items-center gap-3 rounded-xl border p-4 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring",
                 checked ? "border-primary bg-subtle" : "hover:bg-canvas dark:hover:bg-subtle"
             )}
         >

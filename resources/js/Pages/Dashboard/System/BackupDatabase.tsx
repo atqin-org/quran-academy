@@ -79,9 +79,8 @@ export default function BackupDatabase({ auth }: PageProps) {
         axios
             .post("/backup")
             .then(({ data }) => {
-                toast.success(data?.message || "تم بدء عملية النسخ الاحتياطي");
-                // The job runs in the queue; give it time before reading the list again.
-                setTimeout(loadBackups, 3000);
+                toast.success(data?.message || "تم إنشاء النسخة الاحتياطية");
+                loadBackups();
             })
             .catch((error) => toast.error(errorMessage(error, "فشل في إنشاء النسخة الاحتياطية")))
             .finally(() => setIsBackingUp(false));

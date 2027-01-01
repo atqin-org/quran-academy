@@ -1,10 +1,12 @@
 import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useRef } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
 
+import { ApiError } from '@/api/client';
 import type { ApiGuardian, ApiStudentDetail } from '@/api/types';
 import { BalanceCard } from '@/components/payments/balance-card';
 import { DetailHeader, Screen } from '@/components/screen';
+import { ConfirmSheet } from '@/components/sheets/confirm-sheet';
 import { CountTiles } from '@/components/stat-tiles';
 import { ActivityList } from '@/components/students/activity-list';
 import { Banner } from '@/components/ui/banner';
@@ -13,13 +15,14 @@ import { Card, InfoLine, SectionTitle } from '@/components/ui/card';
 import { QuranProgress } from '@/components/ui/progress';
 import { SkeletonList } from '@/components/ui/skeleton';
 import { LoadError } from '@/components/ui/state-view';
+import { useToast } from '@/components/ui/toast';
 import { Txt } from '@/components/ui/txt';
 import { useIsTablet } from '@/hooks/use-layout';
 import { currentHizb, DIRECTION_LABEL, RATING_LABEL, slashDate, studentName } from '@/lib/labels';
 import { managesStudents } from '@/lib/roles';
 import { useAuth } from '@/store/auth-store';
 import { useCached } from '@/sync/hooks';
-import { cacheKey } from '@/sync/store';
+import { cacheKey, syncStore } from '@/sync/store';
 import { useTheme } from '@/theme/use-theme';
 
 /** A student's file: attendance, balance, progress, parents and latest records. */
@@ -29,7 +32,10 @@ export default function StudentScreen() {
   const router = useRouter();
   const theme = useTheme();
   const tablet = useIsTablet();
+  const toast = useToast();
   const { ready, account, api } = useAuth();
+  const [asking, setAsking] = useState<'archive' | 'restore' | null>(null);
+  const [working, setWorking] = useState(false);
   const profile = useCached<ApiStudentDetail>(account && api ? cacheKey.student(account.id, studentId) : null, () =>
     api!.student(studentId),
   );
@@ -61,6 +67,37 @@ export default function StudentScreen() {
   }
 
   const manages = managesStudents(account.user.role) && !student.is_deleted;
+  const restores = student.is_deleted && account.user.role === 'admin';
+
+  /** Archives or restores, as the open question says. Both need the server. */
+  const confirm = async () => {
+    if (!api || !asking) return;
+    const archiving = asking === 'archive';
+    setWorking(true);
+    try {
+      const result = archiving ? await api.archiveStudent(student.id) : await api.restoreStudent(student.id);
+      syncStore.putCache(cacheKey.student(account.id, student.id), result);
+      syncStore.refresh();
+      setAsking(null);
+      toast({ text: archiving ? `نُقل ${studentName(student)} إلى الأرشيف.` : `عاد ${studentName(student)} إلى قائمة الطلاب.` });
+      if (archiving) {
+        if (router.canGoBack()) router.back();
+        else router.replace('/students');
+      }
+    } catch (error) {
+      setAsking(null);
+      toast({
+        text:
+          error instanceof ApiError && error.status !== 0
+            ? error.message
+            : archiving
+              ? 'تحتاج الأرشفة إلى اتصال بالإنترنت.'
+              : 'تحتاج الاستعادة إلى اتصال بالإنترنت.',
+        tone: 'danger',
+      });
+    }
+    setWorking(false);
+  };
   const counts = student.attendance_by_status;
   const hizb = currentHizb(student.memorization);
   const openBalance = () => router.push({ pathname: '/balance/[id]', params: { id: student.id } });
@@ -156,6 +193,7 @@ export default function StudentScreen() {
   );
 
   return (
+    <>
     <Screen
       header={
         <DetailHeader
@@ -182,7 +220,15 @@ export default function StudentScreen() {
         ) : undefined
       }>
       {student.is_deleted ? (
-        <Banner icon="info" title="طالب مؤرشف" text="لا يظهر في الحضور. يُستعاد من الموقع." />
+        <Banner
+          icon="info"
+          title="طالب مؤرشف"
+          text={restores ? 'لا يظهر في قائمة الطلاب ولا في الحضور.' : 'لا يظهر في قائمة الطلاب ولا في الحضور. يستعيده المدير.'}
+          action={restores ? 'استعادة' : undefined}
+          onAction={() => setAsking('restore')}
+          testID="archived-banner"
+          actionTestID="restore-student"
+        />
       ) : null}
       {tablet ? (
         <View style={styles.columns}>
@@ -207,7 +253,40 @@ export default function StudentScreen() {
           {info}
         </>
       )}
+      {student.is_deleted ? null : (
+        <Button
+          label="أرشفة الطالب"
+          icon="trash"
+          variant="dangerGhost"
+          onPress={() => setAsking('archive')}
+          testID="archive-student"
+        />
+      )}
     </Screen>
+    <ConfirmSheet
+      visible={asking === 'archive'}
+      title="أرشفة الطالب؟"
+      subtitle={studentName(student)}
+      text="يخرج من قائمة الطلاب ومن كشوف الحضور، ويبقى كل ما سُجّل له من حضور وحفظ ومدفوعات. يستعيده المدير من الأرشيف."
+      confirm="أرشفة"
+      loading={working}
+      onConfirm={confirm}
+      onClose={() => setAsking(null)}
+      testID="confirm-archive"
+    />
+    <ConfirmSheet
+      visible={asking === 'restore'}
+      title="استعادة الطالب؟"
+      subtitle={studentName(student)}
+      text="يعود إلى قائمة الطلاب وإلى كشوف حضور فئته."
+      confirm="استعادة"
+      danger={false}
+      loading={working}
+      onConfirm={confirm}
+      onClose={() => setAsking(null)}
+      testID="confirm-restore"
+    />
+    </>
   );
 }
 

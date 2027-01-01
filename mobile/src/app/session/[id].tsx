@@ -1,12 +1,14 @@
-import { Redirect, useLocalSearchParams } from 'expo-router';
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 
 import type { ApiSessionStudent } from '@/api/types';
 import { AttendanceControls } from '@/components/attendance/attendance-controls';
 import { studentCaption, StudentCard } from '@/components/attendance/student-card';
+import { useListAdvance } from '@/components/attendance/use-list-advance';
 import { useSessionSheet } from '@/components/attendance/use-session-sheet';
-import { DetailHeader, Screen } from '@/components/screen';
+import { DetailHeader, Screen, SCREEN_GAP } from '@/components/screen';
+import { SessionMenu } from '@/components/sessions/session-menu';
 import { HifdhSheet } from '@/components/sheets/hifdh-sheet';
 import { StudentDetailSheet } from '@/components/sheets/student-detail-sheet';
 import { TikrarSheet } from '@/components/sheets/tikrar-sheet';
@@ -20,6 +22,7 @@ import { SkeletonList } from '@/components/ui/skeleton';
 import { LoadError, StateView } from '@/components/ui/state-view';
 import { Txt } from '@/components/ui/txt';
 import { useIsTablet } from '@/hooks/use-layout';
+import { useAutoScroll } from '@/lib/auto-scroll';
 import { creditsTone, STATUS_LABEL, studentName, timeRange } from '@/lib/labels';
 import { useAuth } from '@/store/auth-store';
 import { statusColor } from '@/theme/tone';
@@ -31,12 +34,15 @@ type OpenSheet = { kind: 'details' | 'hifdh' | 'tikrar'; studentId: number };
 export default function AttendanceScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const sessionId = Number(id);
+  const router = useRouter();
   const tablet = useIsTablet();
   const theme = useTheme();
   const { ready, account, api } = useAuth();
   const data = useSessionSheet(account, api, sessionId);
   const [open, setOpen] = useState<OpenSheet | null>(null);
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  const autoScroll = useAutoScroll();
+  const { listRef, onScrollOffset, onRowLayout, advance } = useListAdvance(SCREEN_GAP);
 
   if (!ready) return null;
   if (!account || !api) return <Redirect href="/sign-in" />;
@@ -65,7 +71,14 @@ export default function AttendanceScreen() {
   const closeSheet = () => setOpen(null);
 
   const actions = (student: ApiSessionStudent) => ({
-    onStatus: (status: Parameters<typeof data.setStatus>[1]) => data.setStatus(student, status),
+    onStatus: (status: Parameters<typeof data.setStatus>[1]) => {
+      // Correcting a student who was already marked does not move the list.
+      const firstMark = !student.attendance;
+      const last = roster.indexOf(student) === roster.length - 1;
+      data.setStatus(student, status);
+      // The list moves up by one student, so the next one arrives where this one was.
+      if (autoScroll && firstMark && !last && !tablet) advance(student.id);
+    },
     onReason: (reason: string) => data.setReason(student, reason),
     onHifdh: () => setOpen({ kind: 'hifdh', studentId: student.id }),
     onTikrar: () => setOpen({ kind: 'tikrar', studentId: student.id }),
@@ -74,13 +87,20 @@ export default function AttendanceScreen() {
   const header = (
     <DetailHeader
       title={`الجلسة ${session.id}`}
-      subtitle={[session.program?.name, timeRange(session), session.is_optional && 'حصة اختيارية'].filter(Boolean).join(' · ')}
+      subtitle={[timeRange(session), session.is_optional && 'اختيارية', session.program?.name].filter(Boolean).join(' · ')}
       trailing={
-        data.pendingCount > 0 ? (
-          <Badge icon="refresh" label={`بانتظار المزامنة · ${data.pendingCount}`} testID="sheet-pending" />
-        ) : (
-          <Badge icon="circleCheck" label="محفوظ" testID="sheet-saved" />
-        )
+        <View style={styles.trailing}>
+          {data.pendingCount > 0 ? (
+            <Badge icon="refresh" label={`بانتظار المزامنة · ${data.pendingCount}`} testID="sheet-pending" />
+          ) : (
+            <Badge icon="circleCheck" label="محفوظ" testID="sheet-saved" />
+          )}
+          <SessionMenu
+            session={session}
+            withAutoScroll={!tablet}
+            onCanceled={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+          />
+        </View>
       }
       bordered
     />
@@ -215,18 +235,24 @@ export default function AttendanceScreen() {
 
   return (
     <>
-      <Screen header={header} onRefresh={sheetData.reload} refreshing={sheetData.loading}>
+      <Screen
+        header={header}
+        onRefresh={sheetData.reload}
+        refreshing={sheetData.loading}
+        scrollRef={listRef}
+        onScrollOffset={onScrollOffset}>
         {summary}
         {roster.map((student) => (
-          <StudentCard
-            key={student.id}
-            student={student}
-            ahzab={ahzab}
-            listenerName={data.listenerName}
-            unsynced={data.unsynced.has(student.id)}
-            onDetails={() => setOpen({ kind: 'details', studentId: student.id })}
-            {...actions(student)}
-          />
+          <View key={student.id} onLayout={onRowLayout(student.id)}>
+            <StudentCard
+              student={student}
+              ahzab={ahzab}
+              listenerName={data.listenerName}
+              unsynced={data.unsynced.has(student.id)}
+              onDetails={() => setOpen({ kind: 'details', studentId: student.id })}
+              {...actions(student)}
+            />
+          </View>
         ))}
         {roster.length === 0 ? (
           <StateView icon="users" title="لا يوجد طلاب في هذه الحصة" text="يظهر هنا طلاب فئة البرنامج عند تسجيلهم." />
@@ -279,6 +305,11 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   summary: {
+    gap: 8,
+  },
+  trailing: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 8,
   },
 

@@ -26,7 +26,7 @@ const HREF: Record<TabName, Href> = {
 
 /** The section a pushed screen belongs to. */
 function sectionOf(pathname: string): TabName | null {
-  if (pathname === '/' || /^\/(session|record|all-sessions)/.test(pathname)) return 'index';
+  if (pathname === '/' || /^\/(session|record|all-sessions|program)/.test(pathname)) return 'index';
   if (/^\/(payments|balance)/.test(pathname)) return 'payments';
   if (/^\/(students|student|student-form)/.test(pathname)) return 'students';
   if (pathname.startsWith('/stats')) return 'stats';

@@ -42,6 +42,12 @@ class ListStudentsRequest extends FormRequest
              */
             'group_id' => ['nullable', 'integer'],
             /**
+             * List the archived students instead of the active ones.
+             *
+             * @default false
+             */
+            'archived' => ['nullable', 'boolean'],
+            /**
              * `name` (first then last name), `memorization` (memorized ahzab), `repetition` (distinct ahzab tested)
              * or `attendance` (attendance rate).
              *

@@ -15,7 +15,7 @@ beforeEach(function () {
     $this->admin = User::factory()->create(['role' => 'admin']);
 });
 
-it('backup dispatches ProcessDbBackup job for admin', function () {
+it('backup runs ProcessDbBackup at once for admin', function () {
     Bus::fake();
 
     $this->actingAs($this->admin)
@@ -23,7 +23,101 @@ it('backup dispatches ProcessDbBackup job for admin', function () {
         ->assertSuccessful()
         ->assertJson(['success' => true]);
 
-    Bus::assertDispatched(ProcessDbBackup::class);
+    Bus::assertDispatchedSync(ProcessDbBackup::class);
+});
+
+/**
+ * A folder of its own in the system's temporary directory, holding a real SQLite file to back up
+ * (the tests' own database lives in memory). Every test file stays inside it.
+ *
+ * @return array{directory: string, database: string}
+ */
+function sqliteFileWithOneStudent(): array
+{
+    $directory = sys_get_temp_dir().DIRECTORY_SEPARATOR.'athar-backup-test-'.bin2hex(random_bytes(6));
+    mkdir($directory);
+    $database = $directory.DIRECTORY_SEPARATOR.'database.sqlite';
+
+    $pdo = new PDO('sqlite:'.$database);
+    $pdo->exec('CREATE TABLE students (id INTEGER PRIMARY KEY, first_name TEXT)');
+    $pdo->exec("INSERT INTO students (first_name) VALUES ('إلياس')");
+
+    return ['directory' => $directory, 'database' => $database];
+}
+
+function firstStudentIn(string $database): string
+{
+    return (new PDO('sqlite:'.$database))->query('SELECT first_name FROM students')->fetchColumn();
+}
+
+it('backs a sqlite database up without any program on the server', function () {
+    Storage::fake('local');
+    ['directory' => $directory, 'database' => $database] = sqliteFileWithOneStudent();
+    config(['database.connections.sqlite.database' => $database, 'backup.backup.temporary_directory' => $directory]);
+
+    $this->actingAs($this->admin)
+        ->postJson(route('backup.create'))
+        ->assertSuccessful()
+        ->assertJson(['success' => true, 'message' => 'تم إنشاء النسخة الاحتياطية بنجاح']);
+
+    $backup = DatabaseBackup::sole();
+
+    expect($backup->path)->toMatch('/^\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}-manual\.zip$/')
+        ->and($backup->user_id)->toBe($this->admin->id)
+        ->and($backup->is_scheduled)->toBeFalse()
+        ->and($backup->size)->toBeGreaterThan(0)
+        ->and($backup->fileExists())->toBeTrue();
+
+    $zip = new ZipArchive;
+    $zip->open(Storage::disk('local')->path('backup/'.$backup->path));
+    file_put_contents($directory.DIRECTORY_SEPARATOR.'from-zip.sqlite', $zip->getFromName('db-dumps/database.sqlite'));
+    $zip->close();
+
+    expect(firstStudentIn($directory.DIRECTORY_SEPARATOR.'from-zip.sqlite'))->toBe('إلياس')
+        ->and(glob($directory.DIRECTORY_SEPARATOR.'database-*.sqlite'))->toBe([]);
+});
+
+it('says why when the backup cannot be made, and records nothing', function () {
+    Storage::fake('local');
+    config(['database.connections.sqlite.database' => sys_get_temp_dir().'/athar-missing-database.sqlite']);
+
+    $response = $this->actingAs($this->admin)
+        ->postJson(route('backup.create'))
+        ->assertServerError()
+        ->assertJson(['success' => false]);
+
+    expect($response->json('message'))->toContain('فشل النسخ الاحتياطي')->toContain('athar-missing-database.sqlite')
+        ->and(DatabaseBackup::count())->toBe(0)
+        ->and(Storage::disk('local')->files('backup'))->toBe([]);
+});
+
+it('never reports an older backup file as the new one', function () {
+    Storage::fake('local');
+    Storage::disk('local')->put('backup/2025-12-11-21-12-28-manual.zip', 'old');
+    config(['database.connections.sqlite.database' => sys_get_temp_dir().'/athar-missing-database.sqlite']);
+
+    $this->actingAs($this->admin)->postJson(route('backup.create'))->assertServerError();
+
+    expect(DatabaseBackup::count())->toBe(0);
+});
+
+it('restores a sqlite backup by putting its database file back', function () {
+    ['directory' => $directory, 'database' => $live] = sqliteFileWithOneStudent();
+    mkdir($directory.DIRECTORY_SEPARATOR.'extracted'.DIRECTORY_SEPARATOR.'db-dumps', 0777, true);
+    $dump = $directory.DIRECTORY_SEPARATOR.'extracted'.DIRECTORY_SEPARATOR.'db-dumps'.DIRECTORY_SEPARATOR.'database.sqlite';
+    copy($live, $dump);
+    (new PDO('sqlite:'.$live))->exec("UPDATE students SET first_name = 'تغيّر'");
+
+    $job = new ProcessDbRestore(1, $this->admin->id);
+    $find = new ReflectionMethod($job, 'findSqlFile');
+    $restore = new ReflectionMethod($job, 'restoreSqlite');
+
+    $found = $find->invoke($job, $directory.DIRECTORY_SEPARATOR.'extracted');
+    expect(str_replace('\\', '/', $found))->toEndWith('db-dumps/database.sqlite');
+
+    $restore->invoke($job, $found, ['database' => $live]);
+
+    expect(firstStudentIn($live))->toBe('إلياس');
 });
 
 it('index returns backups ordered by created_at desc', function () {

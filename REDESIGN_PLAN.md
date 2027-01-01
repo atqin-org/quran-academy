@@ -173,9 +173,24 @@ Maestro: the four flows in `mobile/.maestro/` pass on the Android emulator in Ex
 
 Not checked: iOS, a physical tablet, push notifications, and a production build outside Expo Go.
 
+### Mobile parity with the web (started 2026-12-19)
+
+The owner's goal is for the app to do what the web does, with the same rules and permissions. API version 3 adds the first part:
+
+- **Students archive:** the list has a "الأرشيف" view; a student's file can archive them; admins can restore.
+- **Programs:** list, details, create, edit and delete, from the "البرامج" button on the home tab. The form has the web's three steps, and the review step can switch a session off, change its time or add one.
+- **Sessions:** add an extra session to a program; from a session's settings button change its date and time, mark it optional (credits are refunded or deducted as on the web) or cancel it.
+- These need a connection. Attendance still works offline.
+
+The web and the API call the same actions (`app/Actions/Student`, `app/Actions/Program`, `app/Actions/Session`), so a rule changes in one place.
+
+Checked on the Android emulator with the release build, against a copy of the database: the whole flow above as a teacher. Restore was checked as an admin in the browser build.
+
+Still on the web only: filtering and exporting the students list, student documents, permanent delete and merge, the student activity log and progress chart, managing groups, the full statistics dashboard, editing the profile and picture, deleting a notification, email notification choices, and the admin pages (clubs, staff, logs, backups, notification types, invitations).
+
 ## 5. Checks for every pull request
 
-- Web: `php artisan test` (623 pass today), `npm run build`, `vendor/bin/pint --dirty` when PHP changes, and a look in the browser in light, dark and narrow widths.
+- Web: `php artisan test` (706 pass today), `npm run build`, `vendor/bin/pint --dirty` when PHP changes, and a look in the browser in light, dark and narrow widths.
 - Mobile, from `mobile/`: `npx tsc --noEmit`, `npx expo lint`, Maestro flows against a **copy** of the database.
 - Side by side with the Figma board, then against section 2.1 for any screen listed there.
 

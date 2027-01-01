@@ -40,9 +40,49 @@ export type ApiUser = {
 };
 
 export type ApiProgram = Named & {
+  subject?: Named | null;
   club?: Named;
   category?: Named;
   group?: Named | null;
+  /** YYYY-MM-DD. The schedule fields come from servers with `api_version` 3 or later. */
+  start_date?: string | null;
+  end_date?: string | null;
+  /** English day names; saved programs use three letters (`Sat`). */
+  days_of_week?: string[];
+  /** Only in the list. */
+  sessions_count?: number;
+  /** Every session, oldest first, canceled ones included. Only in the detail. */
+  sessions?: ApiSession[];
+};
+
+export type ProgramSessionInput = {
+  /** YYYY-MM-DD */
+  date: string;
+  /** HH:mm */
+  start_time: string | null;
+  end_time: string | null;
+};
+
+export type ProgramInput = {
+  name: string;
+  subject_id: number;
+  club_id: number;
+  category_id: number;
+  group_id: number | null;
+  /** YYYY-MM-DD */
+  start_date: string;
+  end_date: string;
+  days_of_week: string[];
+  /** The sessions to keep, one per date. */
+  sessions: ProgramSessionInput[];
+};
+
+export type SessionInput = {
+  /** YYYY-MM-DD */
+  session_date: string;
+  /** HH:mm */
+  start_time: string | null;
+  end_time: string | null;
 };
 
 export type ApiSession = {

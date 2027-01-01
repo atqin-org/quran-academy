@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Actions\Program\CreateProgramAction;
+use App\Actions\Program\DeleteProgramAction;
 use App\Actions\Program\GenerateProgramSessionsAction;
+use App\Actions\Program\UpdateProgramAction;
 use App\Models\Category;
 use App\Models\Club;
 use App\Models\Program;
@@ -75,28 +77,8 @@ class ProgramController extends Controller
             ->toArray();
 
         $request->merge(['days_of_week' => $days]);
-        $program = (new CreateProgramAction)->execute($request->all());
 
-        // Check if custom sessions are provided
-        $customSessions = $request->input('sessions', []);
-        if (! empty($customSessions)) {
-            // Use custom sessions from frontend
-            (new GenerateProgramSessionsAction)->executeWithCustomSessions($program, $customSessions);
-        } else {
-            // Generate sessions automatically (fallback)
-            (new GenerateProgramSessionsAction)->execute($program);
-        }
-
-        // Log program creation
-        activity('program')
-            ->performedOn($program)
-            ->causedBy(Auth::user())
-            ->event('created')
-            ->withProperties([
-                'program_name' => $program->name,
-                'sessions_count' => $program->sessions()->count(),
-            ])
-            ->log("تم إنشاء البرنامج: {$program->name}");
+        (new CreateProgramAction)->executeWithSessions($request->all(), $request->input('sessions', []) ?: [], Auth::user());
 
         return redirect()->route('programs.index')->with('success', 'تم إنشاء البرنامج بنجاح');
     }
@@ -244,36 +226,19 @@ class ProgramController extends Controller
             return redirect()->back()->withInput()->withErrors(['category_id' => self::FORBIDDEN_CATEGORY_MESSAGE]);
         }
 
-        $oldData = $program->toArray();
-
         $days = collect($request->input('days_of_week', []))
             ->pluck('value')
             ->toArray();
 
         $request->merge(['days_of_week' => $days]);
-        $program->update($request->only(['name', 'subject_id', 'club_id', 'category_id', 'group_id', 'days_of_week', 'start_date', 'end_date']));
 
-        // Check if custom sessions are provided
-        $customSessions = $request->input('sessions', []);
-        if (! empty($customSessions)) {
-            // Reconcile sessions from the frontend, preserving any that already
-            // have attendance recorded (deleting them would cascade-delete attendance).
-            (new GenerateProgramSessionsAction)->executeWithCustomSessions($program, $customSessions);
-        } else {
-            // Regenerate sessions automatically (fallback)
-            (new GenerateProgramSessionsAction)->execute($program);
-        }
-
-        // Log program update
-        activity('program')
-            ->performedOn($program)
-            ->causedBy(Auth::user())
-            ->event('updated')
-            ->withProperties([
-                'old' => $oldData,
-                'new' => $program->fresh()->toArray(),
-            ])
-            ->log("تم تحديث البرنامج: {$program->name}");
+        // Sessions that already have attendance are preserved (deleting them would cascade-delete attendance).
+        (new UpdateProgramAction(new GenerateProgramSessionsAction))->execute(
+            $program,
+            $request->only(['name', 'subject_id', 'club_id', 'category_id', 'group_id', 'days_of_week', 'start_date', 'end_date']),
+            $request->input('sessions', []) ?: [],
+            Auth::user(),
+        );
 
         return redirect()->route('programs.index')->with('success', 'تم تحديث البرنامج بنجاح');
     }
@@ -283,20 +248,7 @@ class ProgramController extends Controller
     {
         $this->authorizeProgramAccess($program);
 
-        $programName = $program->name;
-        $programId = $program->id;
-
-        $program->delete();
-
-        // Log program deletion
-        activity('program')
-            ->causedBy(Auth::user())
-            ->event('deleted')
-            ->withProperties([
-                'program_id' => $programId,
-                'program_name' => $programName,
-            ])
-            ->log("تم حذف البرنامج: {$programName}");
+        (new DeleteProgramAction)->execute($program, Auth::user());
 
         return redirect()->route('programs.index')->with('success', 'تم حذف البرنامج بنجاح');
     }
