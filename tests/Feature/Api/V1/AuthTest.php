@@ -25,7 +25,7 @@ it('exposes public server discovery info', function () {
         ->assertOk()
         ->assertExactJson([
             'name' => 'نادي الاختبار',
-            'api_version' => 3,
+            'api_version' => 4,
             'timezone' => 'Africa/Algiers',
             'login_field' => 'email',
         ]);

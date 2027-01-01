@@ -1,3 +1,10 @@
+## [0.1.18](https://github.com/atqin-org/quran-academy/compare/v0.1.17...v0.1.18) (2027-01-01)
+
+
+### Features
+
+* add push notification support and settings ([fc4a7f1](https://github.com/atqin-org/quran-academy/commit/fc4a7f14bb38d2b8e3d66987a1d83cea2ede5fcf))
+
 ## [0.1.17](https://github.com/atqin-org/quran-academy/compare/v0.1.16...v0.1.17) (2027-01-01)
 
 

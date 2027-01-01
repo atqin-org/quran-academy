@@ -13,6 +13,7 @@ import { useEffect } from 'react';
 import { LogBox, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { PushManager } from '@/components/push-manager';
 import { Sidebar } from '@/components/sidebar';
 import { StateView } from '@/components/ui/state-view';
 import { ToastProvider } from '@/components/ui/toast';
@@ -92,6 +93,7 @@ function Frame() {
       <ToastProvider>
         <SyncManager>
           <LocaleProvider direction="rtl">
+            <PushManager />
             <View style={styles.row}>
               {sidebar ? <Sidebar account={account} /> : null}
               <View style={styles.fill}>

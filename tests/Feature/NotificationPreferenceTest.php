@@ -80,7 +80,7 @@ it('rejects unregistered type strings', function () {
     $response->assertSessionHasErrors('preferences.0.type');
 });
 
-it('leaves push untouched when the web form submits it', function () {
+it('saves the phone choice from the web form, and keeps it when the form leaves it out', function () {
     $user = User::factory()->create();
     NotificationPreference::create([
         'user_id' => $user->id,
@@ -100,6 +100,26 @@ it('leaves push untouched when the web form submits it', function () {
     ]);
 
     $row = NotificationPreference::where('user_id', $user->id)->first();
-    expect($row->push)->toBeFalse()
+    expect($row->push)->toBeTrue()
         ->and($row->email)->toBeTrue();
+
+    $this->actingAs($user)->put(route('profile.notifications.update'), [
+        'preferences' => [['type' => Registry::CLASS_OVER_CAPACITY, 'in_app' => true, 'email' => true, 'push' => false]],
+    ]);
+    expect($row->fresh()->push)->toBeFalse();
+
+    $this->actingAs($user)->put(route('profile.notifications.update'), [
+        'preferences' => [['type' => Registry::CLASS_OVER_CAPACITY, 'in_app' => false, 'email' => false]],
+    ]);
+    expect($row->fresh()->push)->toBeFalse();
+});
+
+it('turns phone notifications on for a type the user never set', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)->put(route('profile.notifications.update'), [
+        'preferences' => [['type' => Registry::PAYMENT_OVERDUE, 'in_app' => true, 'email' => false]],
+    ]);
+
+    expect(NotificationPreference::where('user_id', $user->id)->sole()->push)->toBeTrue();
 });

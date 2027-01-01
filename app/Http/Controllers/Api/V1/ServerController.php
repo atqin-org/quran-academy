@@ -30,11 +30,11 @@ class ServerController extends Controller
              * Version of the API served under `/api/v1`. It goes up when endpoints or fields are added;
              * the mobile app refuses a server whose version is lower than the one it was built for.
              * Version 2 added notifications, payments, and creating and editing students. Version 3 added the
-             * students archive and managing programs and sessions.
+             * students archive and managing programs and sessions. Version 4 returns the account in each push.
              *
-             * @example 3
+             * @example 4
              */
-            'api_version' => 3,
+            'api_version' => 4,
             /**
              * IANA timezone that all session dates and times are expressed in.
              *

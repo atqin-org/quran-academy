@@ -15,9 +15,9 @@ onFlowStart:
     timeout: 15000
 - assertVisible: نادي الاختبار
 - tapOn:
-    id: toggle-session_starting_soon
+    id: toggle-session_starting_soon-push
 - tapOn:
-    id: toggle-session_starting_soon
+    id: toggle-session_starting_soon-push
 
 # Signing out asks first.
 - runFlow: common/dismiss-expo-popup.yaml
