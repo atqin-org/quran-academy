@@ -15,9 +15,17 @@ onFlowStart:
     timeout: 15000
 - assertVisible: نادي الاختبار
 - tapOn:
+    id: open-notification-settings
+- scrollUntilVisible:
+    element:
+      id: toggle-session_starting_soon-push
+    direction: DOWN
+- tapOn:
     id: toggle-session_starting_soon-push
 - tapOn:
     id: toggle-session_starting_soon-push
+- tapOn:
+    id: back
 
 # Signing out asks first.
 - runFlow: common/dismiss-expo-popup.yaml

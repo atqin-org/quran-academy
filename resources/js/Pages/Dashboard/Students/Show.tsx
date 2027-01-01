@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Head, Link, router } from "@inertiajs/react";
 import { format, parseISO } from "date-fns";
 import { arDZ } from "date-fns/locale";
-import { CalendarDays, CalendarX2, ChartLine, Check, Pencil, Percent, Phone, Plus, ShieldCheck, X } from "lucide-react";
+import { CalendarDays, CalendarX2, ChartLine, Check, Eraser, Pencil, Percent, Phone, Plus, ShieldCheck, X } from "lucide-react";
 import { CartesianGrid, Cell, Line, LineChart, Pie, PieChart, XAxis, YAxis } from "recharts";
 import BalanceCard from "@/Components/shared/BalanceCard";
 import Banner from "@/Components/shared/Banner";
@@ -129,14 +129,24 @@ export default function Show({
                 description={[`رقم ${student.id}`, student.club?.name, student.category?.name].filter(Boolean).join(" · ")}
                 badge={student.is_archived && <Badge variant="secondary">مؤرشف</Badge>}
                 actions={
-                    !student.is_archived && (
-                        <Button variant="outline" asChild>
-                            <Link href={route("students.edit", student.id)}>
-                                <Pencil className="h-4 w-4" />
-                                تعديل البيانات
-                            </Link>
-                        </Button>
-                    )
+                    <>
+                        {auth.user.role === "admin" && (
+                            <Button variant="ghost" asChild>
+                                <Link href={route("admin.dataReset.index", { student: student.id })}>
+                                    <Eraser className="h-4 w-4" />
+                                    تصحيح البيانات
+                                </Link>
+                            </Button>
+                        )}
+                        {!student.is_archived && (
+                            <Button variant="outline" asChild>
+                                <Link href={route("students.edit", student.id)}>
+                                    <Pencil className="h-4 w-4" />
+                                    تعديل البيانات
+                                </Link>
+                            </Button>
+                        )}
+                    </>
                 }
             />
 

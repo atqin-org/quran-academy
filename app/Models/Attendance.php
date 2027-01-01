@@ -19,6 +19,11 @@ class Attendance extends Model
      */
     public const EXCLUDED_FROM_RATIO_STATUSES = ['excused'];
 
+    /**
+     * Statuses that use up one session credit, in a session that is not optional: every status except `excused`.
+     */
+    public const CREDIT_USING_STATUSES = ['present', 'absent', 'late_excused', 'kicked'];
+
     protected $fillable = ['session_id', 'student_id', 'group_id', 'status', 'hizb_id', 'thoman_id', 'excusedReason', 'memorization_rating', 'memorization_remark'];
 
     public function session()

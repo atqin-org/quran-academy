@@ -1,6 +1,6 @@
 {
   "name": "athar-app",
-  "version": "1.0.0",
+  "version": "0.0.0",
   "main": "expo-router/entry",
   "dependencies": {
     "@expo-google-fonts/amiri-quran": "^0.4.1",

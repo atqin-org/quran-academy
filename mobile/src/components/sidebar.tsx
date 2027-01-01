@@ -30,7 +30,7 @@ function sectionOf(pathname: string): TabName | null {
   if (/^\/(payments|balance)/.test(pathname)) return 'payments';
   if (/^\/(students|student|student-form)/.test(pathname)) return 'students';
   if (pathname.startsWith('/stats')) return 'stats';
-  if (/^\/(settings|change-password)/.test(pathname)) return 'settings';
+  if (/^\/(settings|change-password|notification-settings)/.test(pathname)) return 'settings';
   return null;
 }
 

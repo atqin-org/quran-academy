@@ -4,6 +4,7 @@ use App\Http\Controllers\AdminNotificationTypeController;
 use App\Http\Controllers\BackupController;
 use App\Http\Controllers\ClubCategorySessionController;
 use App\Http\Controllers\ClubController;
+use App\Http\Controllers\DataResetController;
 use App\Http\Controllers\GroupController;
 use App\Http\Controllers\LogController;
 use App\Http\Controllers\NotificationController;
@@ -104,6 +105,15 @@ Route::middleware(['auth', 'verified', 'force-password'])->group(function () {
     });
 
     Route::get('/system/logs', [LogController::class, 'index'])->name('admin.logs.index')->middleware(AdminMiddleware::class);
+
+    // Clearing or correcting wrongly recorded data. Admins only, and on the website only.
+    Route::middleware(AdminMiddleware::class)->prefix('system/data-reset')->name('admin.dataReset.')->group(function () {
+        Route::get('/', [DataResetController::class, 'index'])->name('index');
+        Route::get('/students', [DataResetController::class, 'students'])->name('students');
+        Route::post('/preview', [DataResetController::class, 'preview'])->name('preview');
+        Route::post('/', [DataResetController::class, 'apply'])->name('apply');
+        Route::put('/credits', [DataResetController::class, 'credits'])->name('credits');
+    });
 
     // ---------------------------
     // Statistics Routes (Admin Only)

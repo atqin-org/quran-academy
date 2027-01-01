@@ -1,16 +1,13 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Linking, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
-import { ApiError } from '@/api/client';
-import type { ApiNotificationPreference, NotificationType } from '@/api/types';
 import { Screen, TabHeader } from '@/components/screen';
 import { AccountRow, AccountSheet } from '@/components/sheets/account-sheet';
 import { ConfirmSheet } from '@/components/sheets/confirm-sheet';
-import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { Group, GroupRow } from '@/components/ui/card';
-import { Chip, Segmented } from '@/components/ui/chip';
+import { Segmented } from '@/components/ui/chip';
 import { Icon } from '@/components/ui/icon';
 import { SwitchMark } from '@/components/ui/switch';
 import { Txt } from '@/components/ui/txt';
@@ -20,19 +17,9 @@ import { setAutoScroll, useAutoScroll } from '@/lib/auto-scroll';
 import { counted } from '@/lib/labels';
 import { pushPermission, type PushPermission } from '@/lib/push';
 import { fullName, useAuth } from '@/store/auth-store';
-import { useCached, useSyncState } from '@/sync/hooks';
-import { cacheKey, syncStore } from '@/sync/store';
+import { useSyncState } from '@/sync/hooks';
 import { useThemePreference, type ThemePreference } from '@/theme/theme-preference';
 import { useTheme } from '@/theme/use-theme';
-
-type Channel = 'in_app' | 'email' | 'push';
-
-/** The three ways an alert can reach the user, as on the website's profile. */
-const CHANNELS: { key: Channel; label: string }[] = [
-  { key: 'in_app', label: 'التطبيق' },
-  { key: 'email', label: 'البريد' },
-  { key: 'push', label: 'الجوال' },
-];
 
 const APPEARANCE: { value: ThemePreference; label: string }[] = [
   { value: 'light', label: 'فاتح' },
@@ -40,7 +27,7 @@ const APPEARANCE: { value: ThemePreference; label: string }[] = [
   { value: 'system', label: 'تلقائي' },
 ];
 
-/** Settings tab: account, notification preferences and sign-out. */
+/** Settings tab: account, the ways into the other settings, and sign-out. */
 export default function SettingsScreen() {
   const router = useRouter();
   const theme = useTheme();
@@ -65,38 +52,10 @@ export default function SettingsScreen() {
   const [accounts, setAccounts] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  /** Choices changed but not yet confirmed by the server. */
-  const [changed, setChanged] = useState<Partial<Record<NotificationType, Partial<Record<Channel, boolean>>>>>({});
 
-  const accountId = account && api ? account.id : null;
-  const preferencesKey = accountId && cacheKey.preferences(accountId);
-  const preferences = useCached<ApiNotificationPreference[]>(preferencesKey, () => api!.notificationPreferences());
-
-  if (!account || !api || !preferencesKey) return null;
+  if (!account || !api) return null;
 
   const unsent = sync.outbox.filter((item) => item.accountId === account.id).length;
-
-  const setChannel = async (preference: ApiNotificationPreference, channel: Channel, value: boolean) => {
-    // Email goes with the in-app alert: without one there is no other.
-    const changes: Partial<Record<Channel, boolean>> =
-      channel === 'in_app' && !value ? { in_app: false, email: false } : { [channel]: value };
-    setError(null);
-    setChanged((current) => ({ ...current, [preference.type]: { ...current[preference.type], ...changes } }));
-    try {
-      syncStore.putCache(preferencesKey, await api.updateNotificationPreference(preference.type, changes));
-    } catch (failure) {
-      setError(
-        failure instanceof ApiError && failure.status === 0
-          ? 'تغيير الإشعارات يحتاج إلى اتصال بالإنترنت'
-          : failure instanceof ApiError
-            ? failure.message
-            : 'تعذّر حفظ الإعداد',
-      );
-    } finally {
-      setChanged((current) => ({ ...current, [preference.type]: undefined }));
-    }
-  };
 
   const profile = (
     <View testID="profile">
@@ -106,64 +65,17 @@ export default function SettingsScreen() {
 
   const notifications = (
     <Section title="الإشعارات">
-      {permission === 'denied' ? (
-        <Banner
+      <Group>
+        <GroupRow
           icon="bell"
-          tone="warning"
-          title="الإشعارات متوقفة في إعدادات الهاتف"
-          text="لن يصلك أي تنبيه على هذا الهاتف حتى تسمح بها."
-          action="فتح الإعدادات"
-          onAction={() => void Linking.openSettings()}
-          testID="push-denied"
+          title="إعدادات الإشعارات"
+          caption={
+            permission === 'denied' ? 'متوقفة في إعدادات الهاتف' : 'اختر ما يصلك: في التطبيق، بالبريد أو على الجوال'
+          }
+          onPress={() => router.push('/notification-settings')}
+          testID="open-notification-settings"
         />
-      ) : null}
-      {preferences.data ? (
-        <Group>
-          {preferences.data.map((preference) => {
-            const shown = { ...preference, ...changed[preference.type] };
-            return (
-              <View key={preference.type} style={styles.preference} testID={`preference-${preference.type}`}>
-                <View>
-                  <Txt weight={500}>{preference.label}</Txt>
-                  <Txt variant="bodyXs" color={theme.fgMuted}>
-                    {preference.description}
-                  </Txt>
-                </View>
-                <View style={styles.channels}>
-                  {CHANNELS.map(({ key, label }) => {
-                    const unavailable =
-                      (key === 'email' && (!preference.allow_email || !shown.in_app)) ||
-                      (key === 'push' && !preference.allow_push);
-                    const on = !unavailable && shown[key];
-                    return (
-                      <Chip
-                        key={key}
-                        label={label}
-                        selected={on}
-                        disabled={unavailable}
-                        onPress={() => setChannel(preference, key, !on)}
-                        testID={`toggle-${preference.type}-${key}`}
-                      />
-                    );
-                  })}
-                </View>
-              </View>
-            );
-          })}
-        </Group>
-      ) : preferences.loading ? (
-        <Txt variant="bodySm" color={theme.fgMuted}>
-          جارٍ تحميل الإعدادات...
-        </Txt>
-      ) : null}
-      <Txt variant="bodyXs" color={theme.fgMuted}>
-        «الجوال» يعني إشعارًا على هذا الهاتف وكل هاتف سجّلت الدخول فيه.
-      </Txt>
-      {error ?? preferences.error ? (
-        <Txt variant="bodyXs" color={theme.dangerFg} testID="settings-error">
-          {error ?? preferences.error}
-        </Txt>
-      ) : null}
+      </Group>
     </Section>
   );
 
@@ -305,16 +217,6 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingHorizontal: 16,
     paddingVertical: 10,
-  },
-  preference: {
-    gap: 10,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-  },
-  channels: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
   },
   columns: {
     flexDirection: 'row',
