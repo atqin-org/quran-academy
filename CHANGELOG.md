@@ -1,3 +1,10 @@
+## [0.1.19](https://github.com/atqin-org/quran-academy/compare/v0.1.18...v0.1.19) (2027-01-01)
+
+
+### Features
+
+* add dataResetTest to validate data reset functionality for admins ([7741ea1](https://github.com/atqin-org/quran-academy/commit/7741ea18d013daa1fbe3c1f278001235a3d47ccb))
+
 ## [0.1.18](https://github.com/atqin-org/quran-academy/compare/v0.1.17...v0.1.18) (2027-01-01)
 
 
