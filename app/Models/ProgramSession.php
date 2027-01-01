@@ -38,14 +38,23 @@ class ProgramSession extends Model
      * already has an attendance row here (kept for history even if they left,
      * moved or were deleted).
      *
+     * For a viewer limited to some groups of the class, only their students: the ones in those groups now, and
+     * the ones whose attendance here was recorded while in one of them.
+     *
      * @return Builder<Student>
      */
-    public function rosterQuery(): Builder
+    public function rosterQuery(?User $viewer = null): Builder
     {
         $program = $this->program;
         $studentsWithAttendance = $this->attendances()->pluck('student_id')->all();
+        $viewerGroupIds = $viewer?->allowedGroupIds($program->club_id, $program->category_id);
 
         return Student::withTrashed()
+            ->when($viewerGroupIds !== null, fn (Builder $query) => $query->where(
+                fn (Builder $own) => $own
+                    ->whereIn('group_id', $viewerGroupIds)
+                    ->orWhereIn('id', $this->attendances()->whereIn('group_id', $viewerGroupIds)->select('student_id'))
+            ))
             ->where(function (Builder $query) use ($program, $studentsWithAttendance) {
                 $query->where(function (Builder $q) use ($program) {
                     $q->whereNull('deleted_at')
@@ -70,9 +79,9 @@ class ProgramSession extends Model
      *
      * @return Builder<Student>
      */
-    public function sheetQuery(): Builder
+    public function sheetQuery(?User $viewer = null): Builder
     {
-        return $this->rosterQuery()
+        return $this->rosterQuery($viewer)
             ->with([
                 'group' => fn ($query) => $query->withTrashed(),
                 'attendances' => fn ($query) => $query->where('session_id', $this->id),
@@ -84,9 +93,9 @@ class ProgramSession extends Model
             ->orderBy('first_name');
     }
 
-    public function hasOnRoster(Student $student): bool
+    public function hasOnRoster(Student $student, ?User $viewer = null): bool
     {
-        return $this->rosterQuery()->whereKey($student->getKey())->exists();
+        return $this->rosterQuery($viewer)->whereKey($student->getKey())->exists();
     }
 
     /**

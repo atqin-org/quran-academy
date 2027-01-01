@@ -164,3 +164,35 @@ it('PaymentOverdue toMail renders the payment-overdue view', function () {
     expect($mail->viewData['sessionsCredit'])->toBe(-3);
     expect($mail->viewData['manageUrl'])->toBe('/students/12');
 });
+
+it('does not send the alert again after the user read it while the student is still overdue', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
+    makeOverdueStudent();
+
+    app(OverduePaymentNotifier::class)->sync();
+    $admin->unreadNotifications()->update(['read_at' => now()]);
+
+    $result = app(OverduePaymentNotifier::class)->sync();
+
+    expect($result)->toBe(['sent' => 0, 'resolved' => 0])
+        ->and($admin->notifications()->count())->toBe(1)
+        ->and($admin->unreadNotifications()->count())->toBe(0);
+});
+
+it('sends a new alert when a student who was cleared becomes overdue again', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
+    $student = makeOverdueStudent();
+
+    app(OverduePaymentNotifier::class)->sync();
+    $admin->unreadNotifications()->update(['read_at' => now()]);
+
+    $student->forceFill(['sessions_credit' => 2])->saveQuietly();
+    app(OverduePaymentNotifier::class)->sync();
+
+    $student->forceFill(['sessions_credit' => -1])->saveQuietly();
+    $result = app(OverduePaymentNotifier::class)->sync();
+
+    expect($result['sent'])->toBe(1)
+        ->and($admin->notifications()->count())->toBe(2)
+        ->and($admin->unreadNotifications()->count())->toBe(1);
+});

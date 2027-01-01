@@ -12,11 +12,12 @@ const EMPTY: TPersonnelForm = {
     phone: "",
     clubs: [],
     club_categories: {},
+    groups: [],
     role: undefined,
     card: undefined,
 };
 
-export default function Create({ auth, clubs, categories }: PageProps<PersonnelFormOptions>) {
+export default function Create({ auth, clubs, categories, groups }: PageProps<PersonnelFormOptions>) {
     const { data, setData, post, processing, errors } = useForm<TPersonnelForm & Record<string, any>>(EMPTY);
 
     return (
@@ -30,6 +31,7 @@ export default function Create({ auth, clubs, categories }: PageProps<PersonnelF
                 errors={errors}
                 clubs={clubs}
                 categories={categories}
+                groups={groups}
                 processing={processing}
                 onSubmit={() => post("/personnels")}
             />

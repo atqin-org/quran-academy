@@ -16,6 +16,7 @@ use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Collection;
+use Illuminate\Validation\ValidationException;
 use Laravel\Sanctum\HasApiTokens;
 use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Traits\LogsActivity;
@@ -25,9 +26,19 @@ class User extends Authenticatable
     use HasApiTokens, HasFactory, LogsActivity, Notifiable, SoftDeletes;
 
     /**
+     * Shown when a class is open to the user but only through some of its groups, and the group sent is not one of them.
+     */
+    public const FORBIDDEN_GROUP_MESSAGE = 'صلاحيتك في هذا القسم محصورة في أفواج معيّنة، فاختر فوجًا منها';
+
+    /**
      * @var Collection<int, array<int, int>|null>|null
      */
     protected ?Collection $accessMapCache = null;
+
+    /**
+     * @var Collection<string, array<int, int>>|null
+     */
+    protected ?Collection $groupLimitsCache = null;
 
     /**
      * The attributes that are mass assignable.
@@ -122,6 +133,15 @@ class User extends Authenticatable
     }
 
     /**
+     * Groups the user is limited to. A class with none of its groups here is open to the user as a whole.
+     * Deleted groups stay, so deleting a group never opens the rest of the class to someone limited to it.
+     */
+    public function groupRestrictions(): BelongsToMany
+    {
+        return $this->belongsToMany(Group::class)->withTrashed()->withTimestamps();
+    }
+
+    /**
      * Get all accessible clubs for the user.
      */
     public function accessibleClubs(): EloquentCollection
@@ -193,6 +213,107 @@ class User extends Authenticatable
     public function flushAccessMap(): void
     {
         $this->accessMapCache = null;
+        $this->groupLimitsCache = null;
+    }
+
+    /**
+     * Classes in which the user is limited to some groups: "club id:category id" → group ids.
+     *
+     * @return Collection<string, array<int, int>>
+     */
+    public function groupLimits(): Collection
+    {
+        if ($this->groupLimitsCache !== null) {
+            return $this->groupLimitsCache;
+        }
+
+        if ($this->isAdmin()) {
+            return $this->groupLimitsCache = collect();
+        }
+
+        return $this->groupLimitsCache = $this->groupRestrictions()
+            ->get(['groups.id', 'groups.club_id', 'groups.category_id'])
+            ->groupBy(fn (Group $group) => self::classKey((int) $group->club_id, (int) $group->category_id))
+            ->map(fn ($groups) => $groups->pluck('id')->map(fn ($id) => (int) $id)->values()->all());
+    }
+
+    /**
+     * The groups the user is limited to in a class, or `null` when the whole class is open to them.
+     *
+     * @return array<int, int>|null
+     */
+    public function allowedGroupIds(?int $clubId, ?int $categoryId): ?array
+    {
+        if ($clubId === null || $categoryId === null) {
+            return null;
+        }
+
+        return $this->groupLimits()->get(self::classKey($clubId, $categoryId));
+    }
+
+    /**
+     * Whether the user may use the given group of a class. No group (`null`) is only for users with the whole class.
+     */
+    public function canAccessGroup(?int $clubId, ?int $categoryId, ?int $groupId): bool
+    {
+        if (! $this->canAccess($clubId, $categoryId)) {
+            return false;
+        }
+
+        $allowedGroupIds = $this->allowedGroupIds($clubId, $categoryId);
+
+        return $allowedGroupIds === null
+            || ($groupId !== null && in_array($groupId, $allowedGroupIds, true));
+    }
+
+    /**
+     * Refuse a group the user may not use in a class that is otherwise open to them, as an error on the form field.
+     * A class that is not open to them at all is the caller's to refuse.
+     *
+     * @throws ValidationException
+     */
+    public function ensureGroupAllowed(?int $clubId, ?int $categoryId, ?int $groupId, string $field = 'group_id'): void
+    {
+        if ($this->canAccess($clubId, $categoryId) && ! $this->canAccessGroup($clubId, $categoryId, $groupId)) {
+            throw ValidationException::withMessages([$field => self::FORBIDDEN_GROUP_MESSAGE]);
+        }
+    }
+
+    public function canAccessStudent(Student $student): bool
+    {
+        return $this->canAccessGroup($student->club_id, $student->category_id, $student->group_id);
+    }
+
+    /**
+     * A program of one of the user's groups, or one for the whole class (of which they see their own students).
+     */
+    public function canViewProgram(Program $program): bool
+    {
+        return $program->group_id === null
+            ? $this->canAccess($program->club_id, $program->category_id)
+            : $this->canAccessGroup($program->club_id, $program->category_id, $program->group_id);
+    }
+
+    /**
+     * Changing a program or its sessions. A whole-class program is not for a user limited to some groups.
+     */
+    public function canManageProgram(Program $program): bool
+    {
+        return $this->canAccessGroup($program->club_id, $program->category_id, $program->group_id);
+    }
+
+    /**
+     * What belongs to the class as a whole: its groups, its settings, its whole-class programs.
+     */
+    public function canManageClass(?int $clubId, ?int $categoryId): bool
+    {
+        return $this->canAccess($clubId, $categoryId)
+            && $this->allowedGroupIds($clubId, $categoryId) === null;
+    }
+
+    private static function classKey(int $clubId, int $categoryId): string
+    {
+        return "{$clubId}:{$categoryId}";
     }
 
     public function canAccess(?int $clubId, ?int $categoryId = null): bool
@@ -242,6 +363,80 @@ class User extends Authenticatable
                 $inner->orWhere(fn ($pair) => $pair->where($clubColumn, $clubId)->whereIn($categoryColumn, $categoryIds));
             }
         });
+    }
+
+    /**
+     * Restrict a query over students to the ones the user may access, groups included.
+     * A student without a group is only for users with the whole class.
+     */
+    public function constrainStudents(
+        Builder|QueryBuilder|Relation $query,
+        string $clubColumn = 'club_id',
+        string $categoryColumn = 'category_id',
+        string $groupColumn = 'group_id'
+    ): Builder|QueryBuilder|Relation {
+        return $this->constrainGroups(
+            $this->constrainQuery($query, $clubColumn, $categoryColumn),
+            $clubColumn,
+            $categoryColumn,
+            $groupColumn,
+            false
+        );
+    }
+
+    /**
+     * Restrict a query over programs to the ones the user may see: their groups' and the whole-class ones.
+     */
+    public function constrainPrograms(
+        Builder|QueryBuilder|Relation $query,
+        string $clubColumn = 'club_id',
+        string $categoryColumn = 'category_id',
+        string $groupColumn = 'group_id'
+    ): Builder|QueryBuilder|Relation {
+        return $this->constrainGroups(
+            $this->constrainQuery($query, $clubColumn, $categoryColumn),
+            $clubColumn,
+            $categoryColumn,
+            $groupColumn,
+            true
+        );
+    }
+
+    /**
+     * Restrict a query over attendances to the user's own students, for counts shown beside their roster.
+     * Unchanged for a user who is not limited to groups anywhere.
+     */
+    public function constrainAttendances(Builder|QueryBuilder|Relation $query, string $studentColumn = 'student_id'): Builder|QueryBuilder|Relation
+    {
+        if ($this->groupLimits()->isEmpty()) {
+            return $query;
+        }
+
+        return $query->whereIn($studentColumn, $this->constrainStudents(Student::withTrashed())->select('students.id'));
+    }
+
+    private function constrainGroups(
+        Builder|QueryBuilder|Relation $query,
+        string $clubColumn,
+        string $categoryColumn,
+        string $groupColumn,
+        bool $withoutGroupToo
+    ): Builder|QueryBuilder|Relation {
+        foreach ($this->groupLimits() as $classKey => $groupIds) {
+            [$clubId, $categoryId] = array_map('intval', explode(':', $classKey));
+
+            $query->where(function ($class) use ($clubColumn, $categoryColumn, $groupColumn, $clubId, $categoryId, $groupIds, $withoutGroupToo) {
+                $class->where($clubColumn, '!=', $clubId)
+                    ->orWhere($categoryColumn, '!=', $categoryId)
+                    ->orWhereIn($groupColumn, $groupIds);
+
+                if ($withoutGroupToo) {
+                    $class->orWhereNull($groupColumn);
+                }
+            });
+        }
+
+        return $query;
     }
 
     public function notificationPreferences(): HasMany

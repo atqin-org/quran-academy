@@ -98,6 +98,8 @@ export default function ProgramForm({ user, program, subjects, clubs, categories
         group_id: program?.group_id?.toString() ?? ALL_STUDENTS,
     });
     const [groups, setGroups] = useState<Group[]>([]);
+    /** The user is limited to these groups of the class, so the program must be for one of them. */
+    const [groupRequired, setGroupRequired] = useState(false);
     const [dateRange, setDateRange] = useState<DateRange | undefined>(() =>
         program?.start_date && program?.end_date
             ? { from: parseISO(program.start_date), to: parseISO(program.end_date) }
@@ -116,24 +118,29 @@ export default function ProgramForm({ user, program, subjects, clubs, categories
     useEffect(() => {
         if (!info.club_id || !info.category_id) {
             setGroups([]);
+            setGroupRequired(false);
             return;
         }
 
         let current = true;
         axios
             .get(route("groups.index"), { params: { club_id: info.club_id, category_id: info.category_id } })
-            .then(({ data }) => data.groups ?? [])
-            .catch(() => [])
-            .then((loaded: Group[]) => {
+            .then(({ data }) => ({ loaded: (data.groups ?? []) as Group[], restricted: data.restricted === true }))
+            .catch(() => ({ loaded: [] as Group[], restricted: false }))
+            .then(({ loaded, restricted }) => {
                 if (!current) {
                     return;
                 }
                 setGroups(loaded);
+                setGroupRequired(restricted);
                 // A group of another club or category no longer applies.
                 setInfo((previous) =>
                     loaded.some((group) => String(group.id) === previous.group_id)
                         ? previous
-                        : { ...previous, group_id: ALL_STUDENTS }
+                        : {
+                              ...previous,
+                              group_id: restricted && loaded.length > 0 ? String(loaded[0].id) : ALL_STUDENTS,
+                          }
                 );
             });
 
@@ -321,16 +328,23 @@ export default function ProgramForm({ user, program, subjects, clubs, categories
                             </Field>
                             {groups.length > 0 && (
                                 <Field
-                                    label="الفوج (اختياري)"
+                                    label={groupRequired ? "الفوج" : "الفوج (اختياري)"}
                                     htmlFor="group"
-                                    hint="اترك «جميع الطلاب» ليشمل البرنامج كل طلاب الفئة."
+                                    hint={
+                                        groupRequired
+                                            ? undefined
+                                            : "اترك «جميع الطلاب» ليشمل البرنامج كل طلاب الفئة."
+                                    }
+                                    error={errors.group_id}
                                 >
                                     <Select value={info.group_id} onValueChange={(value) => set("group_id", value)}>
                                         <SelectTrigger id="group">
                                             <SelectValue />
                                         </SelectTrigger>
                                         <SelectContent>
-                                            <SelectItem value={ALL_STUDENTS}>جميع الطلاب</SelectItem>
+                                            {!groupRequired && (
+                                                <SelectItem value={ALL_STUDENTS}>جميع الطلاب</SelectItem>
+                                            )}
                                             {groups.map((group) => (
                                                 <SelectItem key={group.id} value={String(group.id)}>
                                                     فوج {group.name} ({group.students_count} طالب)

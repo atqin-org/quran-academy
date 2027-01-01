@@ -133,15 +133,15 @@ function StudentForm({ options, student }: StudentFormProps) {
   );
   const category = options.categories.find((item) => item.id === draft.category_id);
 
-  const [groups, setGroups] = useState<{ key: string; items: ApiGroup[] } | null>(null);
+  const [groups, setGroups] = useState<{ key: string; items: ApiGroup[]; restricted: boolean } | null>(null);
   const groupsKey = draft.club_id && draft.category_id ? `${draft.club_id}|${draft.category_id}` : null;
   useEffect(() => {
     if (!groupsKey || !api) return;
     let active = true;
     const [clubId, categoryId] = groupsKey.split('|').map(Number);
     api.groups(clubId, categoryId).then(
-      (items) => {
-        if (active) setGroups({ key: groupsKey, items });
+      (choices) => {
+        if (active) setGroups({ key: groupsKey, ...choices });
       },
       () => {},
     );
@@ -152,6 +152,8 @@ function StudentForm({ options, student }: StudentFormProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [groupsKey]);
   const groupOptions = groups && groups.key === groupsKey ? groups.items : [];
+  /** The user is limited to these groups of the class: the student must be in one of them. */
+  const groupRequired = groups?.key === groupsKey && groups.restricted;
   const group = groupOptions.find((item) => item.id === draft.group_id);
 
   const leave = () => (router.canGoBack() ? router.back() : router.replace('/students'));
@@ -171,6 +173,7 @@ function StudentForm({ options, student }: StudentFormProps) {
 
   const save = async () => {
     const found = { ...checkStep(draft, 0), ...checkStep(draft, 1), ...checkStep(draft, 2) };
+    if (groupRequired && !draft.group_id) found.group_id = 'اختر فوجًا من أفواجك';
     if (Object.keys(found).length > 0) {
       setErrors(found);
       setStep(Math.min(...Object.keys(found).map(stepOf)));
@@ -375,9 +378,9 @@ function StudentForm({ options, student }: StudentFormProps) {
       {groupOptions.length > 0 ? (
         <SelectField
           label="الفوج"
-          helper="اختياري"
+          helper={groupRequired ? undefined : 'اختياري'}
           value={group?.name ?? null}
-          placeholder="دون فوج"
+          placeholder={groupRequired ? 'اختر الفوج' : 'دون فوج'}
           error={errors.group_id}
           onPress={() => setPicking('group')}
           testID="group"
@@ -527,7 +530,7 @@ function StudentForm({ options, student }: StudentFormProps) {
         visible={picking === 'group'}
         title="اختر الفوج"
         options={[
-          { value: 0, label: 'دون فوج' },
+          ...(groupRequired ? [] : [{ value: 0, label: 'دون فوج' }]),
           ...groupOptions.map((item) => ({ value: item.id, label: item.name, hint: `${item.students_count} طالب` })),
         ]}
         selected={draft.group_id ?? 0}

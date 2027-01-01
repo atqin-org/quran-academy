@@ -32,11 +32,12 @@ class ServerController extends Controller
              * the mobile app refuses a server whose version is lower than the one it was built for.
              * Version 2 added notifications, payments, and creating and editing students. Version 3 added the
              * students archive and managing programs and sessions. Version 4 returns the account in each push.
-             * Version 5 added `/app-release`.
+             * Version 5 added `/app-release`. Version 6 added staff limited to some groups of a class: `restricted`
+             * on the groups list and `can_manage` on programs.
              *
-             * @example 5
+             * @example 6
              */
-            'api_version' => 5,
+            'api_version' => 6,
             /**
              * IANA timezone that all session dates and times are expressed in.
              *

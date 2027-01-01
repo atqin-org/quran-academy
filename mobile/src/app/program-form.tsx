@@ -145,15 +145,15 @@ function ProgramForm({ options, subjects, program }: ProgramFormProps) {
   const category = options.categories.find((item) => item.id === draft.category_id);
   const subject = subjects.find((item) => item.id === draft.subject_id);
 
-  const [groups, setGroups] = useState<{ key: string; items: ApiGroup[] } | null>(null);
+  const [groups, setGroups] = useState<{ key: string; items: ApiGroup[]; restricted: boolean } | null>(null);
   const groupsKey = draft.club_id && draft.category_id ? `${draft.club_id}|${draft.category_id}` : null;
   useEffect(() => {
     if (!groupsKey || !api) return;
     let active = true;
     const [clubId, categoryId] = groupsKey.split('|').map(Number);
     api.groups(clubId, categoryId).then(
-      (items) => {
-        if (active) setGroups({ key: groupsKey, items });
+      (choices) => {
+        if (active) setGroups({ key: groupsKey, ...choices });
       },
       () => {},
     );
@@ -164,6 +164,8 @@ function ProgramForm({ options, subjects, program }: ProgramFormProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [groupsKey]);
   const groupOptions = groups && groups.key === groupsKey ? groups.items : [];
+  /** The user is limited to these groups of the class: the program must be for one of them. */
+  const groupRequired = groups?.key === groupsKey && groups.restricted;
   const group = groupOptions.find((item) => item.id === draft.group_id) ?? (draft.group_id ? program?.group : null);
 
   const leave = () => (router.canGoBack() ? router.back() : router.replace('/programs'));
@@ -191,9 +193,16 @@ function ProgramForm({ options, subjects, program }: ProgramFormProps) {
     return next;
   };
 
+  /** The form's own checks, plus the group a user limited to some groups must choose. */
+  const check = (checked: ProgramDraft, index: number) => {
+    const found = checkStep(checked, index);
+    if (index === 0 && groupRequired && !checked.group_id) found.group_id = 'اختر فوجًا من أفواجك';
+    return found;
+  };
+
   const goTo = (target: number) => {
     for (let index = 0; index < target; index += 1) {
-      const found = checkStep(draft, index);
+      const found = check(draft, index);
       if (Object.keys(found).length > 0) {
         setErrors(found);
         setStep(index);
@@ -207,7 +216,7 @@ function ProgramForm({ options, subjects, program }: ProgramFormProps) {
 
   const save = async () => {
     const current = planned();
-    const found = { ...checkStep(current, 0), ...checkStep(current, 1), ...checkStep(current, 2) };
+    const found = { ...check(current, 0), ...check(current, 1), ...check(current, 2) };
     if (Object.keys(found).length > 0) {
       setErrors(found);
       setStep(Math.min(...Object.keys(found).map(stepOf)));
@@ -302,9 +311,10 @@ function ProgramForm({ options, subjects, program }: ProgramFormProps) {
       />
       {groupOptions.length > 0 || draft.group_id ? (
         <SelectField
-          label="الفوج (اختياري)"
-          value={group ? group.name : 'جميع الطلاب'}
-          helper="اترك «جميع الطلاب» ليشمل البرنامج كل طلاب الفئة."
+          label={groupRequired ? 'الفوج' : 'الفوج (اختياري)'}
+          value={group ? group.name : groupRequired ? null : 'جميع الطلاب'}
+          placeholder="اختر الفوج"
+          helper={groupRequired ? undefined : 'اترك «جميع الطلاب» ليشمل البرنامج كل طلاب الفئة.'}
           error={errors.group_id}
           onPress={() => setPicking('group')}
           testID="program-group"
@@ -533,7 +543,7 @@ function ProgramForm({ options, subjects, program }: ProgramFormProps) {
         visible={picking === 'group'}
         title="اختر الفوج"
         options={[
-          { value: 0, label: 'جميع الطلاب' },
+          ...(groupRequired ? [] : [{ value: 0, label: 'جميع الطلاب' }]),
           ...groupOptions.map((item) => ({ value: item.id, label: item.name, hint: `${item.students_count} طالب` })),
         ]}
         selected={draft.group_id ?? 0}

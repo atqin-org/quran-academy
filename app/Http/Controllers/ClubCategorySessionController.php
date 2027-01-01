@@ -32,7 +32,10 @@ class ClubCategorySessionController extends Controller
     {
         $this->authorizeClubAccess($club);
 
-        $categories = Auth::user()->accessibleCategories($club->id);
+        // The settings belong to the class as a whole, so a class the user only has some groups of is left out.
+        $categories = Auth::user()->accessibleCategories($club->id)
+            ->filter(fn ($category) => Auth::user()->canManageClass($club->id, $category->id))
+            ->values();
         $configs = ClubCategorySession::where('club_id', $club->id)
             ->get()
             ->keyBy('category_id');
@@ -79,7 +82,7 @@ class ClubCategorySessionController extends Controller
         ]);
 
         foreach ($validated['configs'] as $config) {
-            if (! Auth::user()->canAccess($club->id, (int) $config['category_id'])) {
+            if (! Auth::user()->canManageClass($club->id, (int) $config['category_id'])) {
                 abort(403, 'غير مصرح لك بتعديل إعدادات هذا القسم');
             }
         }

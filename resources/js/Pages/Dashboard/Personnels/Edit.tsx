@@ -6,10 +6,22 @@ import PersonnelForm, { type PersonnelFormOptions } from "./Components/Personnel
 import { TPersonnelForm, TPersonnelFormDB } from "./Types/Personnel";
 
 type EditProps = PageProps<
-    PersonnelFormOptions & { personnel: TPersonnelFormDB; clubCategories: Record<number, number[]> }
+    PersonnelFormOptions & {
+        personnel: TPersonnelFormDB;
+        clubCategories: Record<number, number[]>;
+        personnelGroups: number[];
+    }
 >;
 
-export default function Edit({ auth, personnel, clubs, categories, clubCategories }: EditProps) {
+export default function Edit({
+    auth,
+    personnel,
+    clubs,
+    categories,
+    groups,
+    clubCategories,
+    personnelGroups,
+}: EditProps) {
     const { data, setData, post, processing, errors } = useForm<TPersonnelForm & Record<string, any>>({
         firstName: personnel.name,
         lastName: personnel.last_name,
@@ -17,6 +29,7 @@ export default function Edit({ auth, personnel, clubs, categories, clubCategorie
         phone: personnel.phone || "",
         clubs: personnel.clubs.map((club) => club.id),
         club_categories: Array.isArray(clubCategories) ? {} : clubCategories,
+        groups: personnelGroups,
         role: personnel.role,
         card: personnel.card || undefined,
     });
@@ -32,6 +45,7 @@ export default function Edit({ auth, personnel, clubs, categories, clubCategorie
                 errors={errors}
                 clubs={clubs}
                 categories={categories}
+                groups={groups}
                 processing={processing}
                 onSubmit={() => post(`/personnels/${personnel.id}`)}
             />

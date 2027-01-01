@@ -13,7 +13,7 @@ class CreateProgramAction
      * Create the program with its sessions and log it.
      *
      * With `$customSessions` exactly those sessions are created; without, sessions are generated from the days
-     * of the week between the start and end dates.
+     * of the week between the start and end dates. An actor limited to some groups of the class must give one of them.
      *
      * @param  array<string, mixed>  $data
      * @param  array<int, array{date: string, start_time?: ?string, end_time?: ?string}>  $customSessions
@@ -22,6 +22,12 @@ class CreateProgramAction
      */
     public function executeWithSessions(array $data, array $customSessions, User $actor): Program
     {
+        $actor->ensureGroupAllowed(
+            isset($data['club_id']) ? (int) $data['club_id'] : null,
+            isset($data['category_id']) ? (int) $data['category_id'] : null,
+            ! empty($data['group_id']) ? (int) $data['group_id'] : null
+        );
+
         $program = $this->execute($data);
 
         if ($customSessions !== []) {

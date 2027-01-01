@@ -21,6 +21,8 @@ interface GroupBoardProps {
     ungrouped: Student[];
     /** Show and edit each group's capacity. */
     withCapacity?: boolean;
+    /** False for a user limited to some groups: they move students between them but cannot delete or resize. */
+    canManage?: boolean;
 }
 
 /**
@@ -31,6 +33,7 @@ export default function GroupBoard({
     groups,
     ungrouped,
     withCapacity = false,
+    canManage = true,
 }: GroupBoardProps) {
     const [selected, setSelected] = useState<number[]>([]);
     const [transferOpen, setTransferOpen] = useState(false);
@@ -91,14 +94,16 @@ export default function GroupBoard({
                     }
                 >
                     {emptied && `لا يمكن نقل جميع طلاب فوج ${emptied.name}: يجب أن يبقى طالب واحد على الأقل.`}
-                    {groups.length === 0 && "أنشئ فوجًا جديدًا أولًا."}
+                    {groups.length === 0 && canManage && "أنشئ فوجًا جديدًا أولًا."}
                 </Banner>
             ) : (
                 <Banner
                     title={
                         groups.length > 0
                             ? "حدّد الطلاب ثم «نقل إلى...» لوضعهم في فوج"
-                            : "أنشئ فوجًا جديدًا لتوزيع الطلاب: يُقسمون أولًا على فوجين"
+                            : canManage
+                              ? "أنشئ فوجًا جديدًا لتوزيع الطلاب: يُقسمون أولًا على فوجين"
+                              : "لا أفواج متاحة لك في هذه الفئة"
                     }
                 />
             )}
@@ -123,10 +128,10 @@ export default function GroupBoard({
                         onSelectedChange={setSelected}
                         keepOne
                         capacity={withCapacity ? group.capacity : null}
-                        onDelete={() => setToDelete(group)}
+                        onDelete={canManage ? () => setToDelete(group) : undefined}
                         emptyText="لا يوجد طلاب في هذا الفوج"
                     >
-                        {withCapacity && <CapacityEditor group={group} />}
+                        {withCapacity && canManage && <CapacityEditor group={group} />}
                     </GroupCard>
                 ))}
             </div>

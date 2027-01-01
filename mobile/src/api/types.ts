@@ -53,6 +53,12 @@ export type ApiProgram = Named & {
   sessions_count?: number;
   /** Every session, oldest first, canceled ones included. Only in the detail. */
   sessions?: ApiSession[];
+  /**
+   * False when the user is limited to some groups and the program is for the whole category: they record their
+   * own students in its sessions but cannot change the program or its sessions. From `api_version` 6; a missing
+   * value means they can.
+   */
+  can_manage?: boolean;
 };
 
 export type ProgramSessionInput = {
@@ -254,6 +260,12 @@ export type ApiStudentOptions = {
 };
 
 export type ApiGroup = Named & { students_count: number };
+
+/**
+ * The groups of a class the user can use. `restricted`: the user is limited to these groups, so what they
+ * save in this class must be in one of them. Servers before `api_version` 6 never limit a user to groups.
+ */
+export type ApiGroupChoices = { items: ApiGroup[]; restricted: boolean };
 
 /** The student form as sent to `POST /students` and `PUT /students/{id}`. */
 export type StudentInput = {

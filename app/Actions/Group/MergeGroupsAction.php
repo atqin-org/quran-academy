@@ -4,12 +4,16 @@ namespace App\Actions\Group;
 
 use App\Models\Group;
 use App\Models\Student;
+use Illuminate\Support\Facades\DB;
 
 class MergeGroupsAction
 {
     /**
      * Merge two groups.
      * If only 2 groups exist, delete both and ungroup all students (can't have 1 group).
+     *
+     * A staff member limited to the source group becomes limited to the target instead, so a merge never opens
+     * the rest of the class to them. When both groups are deleted their limits stay on the deleted groups.
      *
      * @return array{moved: int, deleted_both: bool}
      */
@@ -43,8 +47,21 @@ class MergeGroupsAction
         }
 
         // Normal case: just delete the source group
+        $this->moveStaffLimits($sourceGroup, $targetGroup);
         $sourceGroup->delete();
 
         return ['moved' => $movedCount, 'deleted_both' => false];
+    }
+
+    private function moveStaffLimits(Group $sourceGroup, Group $targetGroup): void
+    {
+        $alreadyOnTarget = DB::table('group_user')->where('group_id', $targetGroup->id)->pluck('user_id');
+
+        DB::table('group_user')
+            ->where('group_id', $sourceGroup->id)
+            ->whereNotIn('user_id', $alreadyOnTarget)
+            ->update(['group_id' => $targetGroup->id]);
+
+        DB::table('group_user')->where('group_id', $sourceGroup->id)->delete();
     }
 }

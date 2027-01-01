@@ -46,6 +46,11 @@ abstract class TargetedNotifier
      * admins see everything; non-admins see only targets whose `club_id` (and
      * `category_id`, when present) fall inside their club / category access.
      *
+     * A context that has a `group_id` key is also checked against the groups a
+     * user is limited to in that class: a group must be one of theirs, and no
+     * group (`null`) is for users with the whole class, unless the context sets
+     * `group_optional` (a program for the whole class, which they take part in).
+     *
      * @param  array<string, mixed>  $context
      */
     protected function targetVisibleTo(User $user, array $context): bool
@@ -59,19 +64,30 @@ abstract class TargetedNotifier
             return false;
         }
 
-        $categoryId = $context['category_id'] ?? null;
+        $clubId = (int) $clubId;
+        $categoryId = isset($context['category_id']) ? (int) $context['category_id'] : null;
 
-        return $user->canAccess((int) $clubId, $categoryId === null ? null : (int) $categoryId);
+        if (! array_key_exists('group_id', $context)) {
+            return $user->canAccess($clubId, $categoryId);
+        }
+
+        if ($context['group_id'] === null && ($context['group_optional'] ?? false)) {
+            return $user->canAccess($clubId, $categoryId);
+        }
+
+        return $user->canAccessGroup($clubId, $categoryId, $context['group_id'] === null ? null : (int) $context['group_id']);
     }
 
     /**
      * Reconcile notifications of this type against the current target state.
      *
      * - For each user, compute the per-user visible subset of currentTargets.
-     * - Auto-mark-read any unread notification whose target_key is no longer
-     *   in that user's visible set (resolved or access removed).
-     * - Send a fresh notification for any visible target_key not already in
-     *   the user's unread set (dedup).
+     * - A notification stands for its target until the target leaves that set
+     *   (resolved or access removed). It is then marked read and stamped
+     *   `resolved`, so the same target can be announced again if it comes back.
+     * - Send a fresh notification for any visible target the user has no
+     *   standing notification for. One the user already read still stands:
+     *   reading an alert must not bring it back while its cause continues.
      * - A failed send (e.g. mail transport error) is logged and skipped so it
      *   cannot abort the remaining users/targets of the pass; the target stays
      *   unsent and is retried on the next sync.
@@ -93,27 +109,32 @@ abstract class TargetedNotifier
                 fn (array $ctx) => $this->targetVisibleTo($notifiable, $ctx),
             );
 
-            $unread = $notifiable->unreadNotifications()
+            $standing = $notifiable->notifications()
                 ->where('type', $type)
-                ->get();
+                ->where('data', 'not like', '%"resolved":true%')
+                ->get()
+                ->filter(fn ($notification) => isset($notification->data['target_key']) && ! ($notification->data['resolved'] ?? false))
+                ->groupBy(fn ($notification) => (string) $notification->data['target_key']);
 
-            $unreadByTarget = [];
-            foreach ($unread as $notification) {
-                $key = $notification->data['target_key'] ?? null;
-                if ($key !== null) {
-                    $unreadByTarget[$key] = $notification;
+            foreach ($standing as $key => $notifications) {
+                if (array_key_exists($key, $userTargets)) {
+                    continue;
                 }
-            }
 
-            foreach ($unreadByTarget as $key => $notification) {
-                if (! array_key_exists($key, $userTargets)) {
-                    $notification->markAsRead();
-                    $resolved++;
+                foreach ($notifications as $notification) {
+                    if ($notification->read_at === null) {
+                        $resolved++;
+                    }
+
+                    $notification->update([
+                        'data' => [...$notification->data, 'resolved' => true],
+                        'read_at' => $notification->read_at ?? now(),
+                    ]);
                 }
             }
 
             foreach ($userTargets as $key => $context) {
-                if (! array_key_exists($key, $unreadByTarget)) {
+                if (! $standing->has((string) $key)) {
                     try {
                         NotificationFacade::send($notifiable, $this->makeNotification($context));
                         $sent++;

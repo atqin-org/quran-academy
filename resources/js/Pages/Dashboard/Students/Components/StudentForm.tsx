@@ -274,7 +274,7 @@ export default function StudentForm({
                             }))
                         )
                     ) : (
-                        <Field label="الفوج" hint="لا أفواج في هذه الفئة.">
+                        <Field label="الفوج" hint="لا أفواج في هذه الفئة." error={errorOf("group_id")}>
                             <Input value="" placeholder="بدون فوج" disabled aria-label="الفوج" />
                         </Field>
                     )}
