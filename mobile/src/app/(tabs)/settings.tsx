@@ -13,6 +13,7 @@ import { SwitchMark } from '@/components/ui/switch';
 import { Txt } from '@/components/ui/txt';
 import { useIsTablet } from '@/hooks/use-layout';
 import { APP_VERSION, clubLabel } from '@/lib/account';
+import { checkForAppUpdate, downloadAppUpdate, useAppUpdate, type AppUpdate } from '@/lib/app-update';
 import { setAutoScroll, useAutoScroll } from '@/lib/auto-scroll';
 import { counted } from '@/lib/labels';
 import { pushPermission, type PushPermission } from '@/lib/push';
@@ -26,6 +27,13 @@ const APPEARANCE: { value: ThemePreference; label: string }[] = [
   { value: 'dark', label: 'داكن' },
   { value: 'system', label: 'تلقائي' },
 ];
+
+const UPDATE_CAPTION: Record<Exclude<AppUpdate['status'], 'available'>, string> = {
+  unknown: 'اضغط للتحقق من وجود إصدار أحدث',
+  checking: 'جارٍ التحقق…',
+  current: 'لديك أحدث إصدار',
+  failed: 'تعذّر التحقق، اضغط للمحاولة مجددًا',
+};
 
 /** Settings tab: account, the ways into the other settings, and sign-out. */
 export default function SettingsScreen() {
@@ -52,6 +60,8 @@ export default function SettingsScreen() {
   const [accounts, setAccounts] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const update = useAppUpdate();
+  const [updating, setUpdating] = useState(false);
 
   if (!account || !api) return null;
 
@@ -131,6 +141,26 @@ export default function SettingsScreen() {
       <Group>
         <GroupRow icon="building" title="النادي" value={clubLabel(account)} />
         <GroupRow icon="info" title="الإصدار" value={APP_VERSION} />
+        {update.supported ? (
+          <GroupRow
+            icon="download"
+            title="تحديث التطبيق"
+            caption={
+              update.status === 'available'
+                ? `يتوفر الإصدار ${update.release?.version ?? ''}، اضغط لتنزيله`
+                : UPDATE_CAPTION[update.status]
+            }
+            trailing={update.release ? <View style={[styles.dot, { backgroundColor: theme.warning }]} /> : undefined}
+            onPress={
+              update.release
+                ? () => setUpdating(true)
+                : update.status === 'checking'
+                  ? undefined
+                  : () => void checkForAppUpdate({ force: true })
+            }
+            testID="app-update"
+          />
+        ) : null}
       </Group>
     </Section>
   );
@@ -170,6 +200,20 @@ export default function SettingsScreen() {
 
       <AccountSheet visible={accounts} onClose={() => setAccounts(false)} />
       <ConfirmSheet
+        visible={updating && update.release !== null}
+        title={`تحديث التطبيق إلى ${update.release?.version ?? ''}`}
+        subtitle={`الإصدار الحالي ${APP_VERSION}`}
+        text="سيُنزَّل ملف التحديث عبر المتصفح. عند اكتمال التنزيل افتحه واختر «تحديث». حساباتك وبياناتك تبقى كما هي."
+        confirm="تنزيل التحديث"
+        danger={false}
+        onConfirm={() => {
+          setUpdating(false);
+          if (update.release) void downloadAppUpdate(update.release);
+        }}
+        onClose={() => setUpdating(false)}
+        testID="app-update-confirm"
+      />
+      <ConfirmSheet
         visible={confirming}
         title="تسجيل الخروج؟"
         subtitle={`${fullName(account.user)} · ${clubLabel(account)}`}
@@ -206,6 +250,11 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 const styles = StyleSheet.create({
   fill: {
     flex: 1,
+  },
+  dot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
   },
   section: {
     gap: 8,

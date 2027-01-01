@@ -9,6 +9,7 @@ import { Screen } from '@/components/screen';
 import { Button } from '@/components/ui/button';
 import { StateView } from '@/components/ui/state-view';
 import { useIsTablet } from '@/hooks/use-layout';
+import { setAppUpdateServer } from '@/lib/app-update';
 import { tabsFor } from '@/lib/roles';
 import { useAuth } from '@/store/auth-store';
 
@@ -45,6 +46,9 @@ export default function TabsLayout() {
   const [outdatedUrl, setOutdatedUrl] = useState<string | null>(null);
   const outdated = baseUrl !== null && outdatedUrl === baseUrl;
   const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    setAppUpdateServer(baseUrl);
+  }, [baseUrl]);
   useEffect(() => {
     if (!baseUrl) return;
     let cancelled = false;

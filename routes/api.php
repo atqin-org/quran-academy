@@ -19,6 +19,10 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         ->middleware('throttle:60,1')
         ->name('server');
 
+    Route::get('/app-release', [ServerController::class, 'appRelease'])
+        ->middleware('throttle:60,1')
+        ->name('app-release');
+
     Route::middleware('throttle:6,1')->group(function () {
         Route::post('/auth/login', [AuthController::class, 'login'])->name('auth.login');
         Route::post('/auth/forgot-password', [AuthController::class, 'forgotPassword'])->name('auth.forgot-password');

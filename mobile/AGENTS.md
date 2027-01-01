@@ -38,6 +38,7 @@ Docs: https://docs.expo.dev/eas/index.md
 
 - The app has its own version line, separate from the website's: tags `mobile-v0.0.x`, configured in `release.config.mjs`. A `feat`, `fix` or `perf` commit that touches a file under `mobile/` and reaches `main` releases the next version; the commit's scope does not matter. Only `feat!:` (with the exclamation mark) raises the middle number. Do not move the first number.
 - Never write a version number by hand. `app.config.js` takes it from `MOBILE_VERSION`, which the release job sets; a build made on a computer is the last released version plus `-dev`. The app reads it as `APP_VERSION` (`src/lib/account.ts`).
+- The app offers its own update from the settings (`src/lib/app-update.ts`, rules in `src/lib/app-version.ts`): it asks the club's server (`/app-release`) and falls back to GitHub. It only works for an APK installed by hand; a store build must set `extra.releasesRepository` in `app.json` to an empty string, which hides it. The APK must keep the name `athar-<version>.apk` and stay attached to the `mobile-v<version>` release.
 - `.github/workflows/mobile-release.yml` builds the APK with Gradle on GitHub and attaches it to the release. It is signed with the Expo template's debug key until the Play Store upload key is set up, so do not change the signing without the owner.
 
 ## One app, servers on different versions
