@@ -213,13 +213,9 @@ class SessionStudentController extends Controller
     {
         $program = $session->program;
 
-        abort_unless(
-            $request->user()->canAccess($program->club_id, $program->category_id),
-            403,
-            'غير مصرح لك بالوصول إلى هذه الحصة'
-        );
+        abort_unless($request->user()->canViewProgram($program), 403, 'غير مصرح لك بالوصول إلى هذه الحصة');
 
-        if (! $session->hasOnRoster($student)) {
+        if (! $session->hasOnRoster($student, $request->user())) {
             throw ValidationException::withMessages(['student_id' => 'الطالب غير مسجل في هذه الحصة']);
         }
     }

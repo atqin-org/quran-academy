@@ -32,7 +32,7 @@ class StudentResourceController extends Controller
      */
     private function authorizeStudentAccess(Student $student): void
     {
-        if (! Auth::user()->canAccess($student->club_id, $student->category_id)) {
+        if (! Auth::user()->canAccessStudent($student)) {
             abort(403, 'غير مصرح لك بالوصول إلى هذا الطالب');
         }
     }
@@ -52,7 +52,7 @@ class StudentResourceController extends Controller
 
         // Apply club / category restriction first
         $accessibleClubs = $user->accessibleClubs()->pluck('id')->toArray();
-        $user->constrainQuery($query);
+        $user->constrainStudents($query);
 
         // Then apply search filter
         if ($search = $request->input('search')) {
@@ -101,21 +101,21 @@ class StudentResourceController extends Controller
         });
 
         // Adjust the counts for gender and categories based on accessible clubs
-        $genderCountsQuery = $user->constrainQuery(Student::select('gender', DB::raw('count(*) as total')));
+        $genderCountsQuery = $user->constrainStudents(Student::select('gender', DB::raw('count(*) as total')));
         if ($archived) {
             $genderCountsQuery->onlyTrashed();
         }
         $genderCounts = $genderCountsQuery->groupBy('gender')->get();
 
         $categoryCounts = Category::withCount(['students' => function ($query) use ($user, $archived) {
-            $user->constrainQuery($query);
+            $user->constrainStudents($query);
             if ($archived) {
                 $query->onlyTrashed();
             }
         }])->whereIn('id', $user->accessibleCategories()->pluck('id'))->get();
 
         $clubCounts = Club::withCount(['students' => function ($query) use ($user, $archived) {
-            $user->constrainQuery($query);
+            $user->constrainStudents($query);
             if ($archived) {
                 $query->onlyTrashed();
             }
@@ -141,7 +141,7 @@ class StudentResourceController extends Controller
         $user = Auth::user();
 
         // Apply club / category restriction
-        $user->constrainQuery($query);
+        $user->constrainStudents($query);
 
         // Apply search filter
         if ($search = $request->input('search')) {
@@ -227,6 +227,8 @@ class StudentResourceController extends Controller
         if (! Auth::user()->canAccess((int) $request->club, (int) $request->category)) {
             return redirect()->back()->withInput()->withErrors(['category' => self::FORBIDDEN_CATEGORY_MESSAGE]);
         }
+
+        Auth::user()->ensureGroupAllowed((int) $request->club, (int) $request->category, $request->integer('group_id') ?: null);
 
         $createStudent->execute($request->all());
 
@@ -527,6 +529,8 @@ class StudentResourceController extends Controller
             return redirect()->back()->withInput()->withErrors(['category' => self::FORBIDDEN_CATEGORY_MESSAGE]);
         }
 
+        Auth::user()->ensureGroupAllowed((int) $request->club, (int) $request->category, $request->integer('group_id') ?: null);
+
         $updateStudent->execute($student, $request->all());
 
         // Redirect back to the index page, preserving any active filters
@@ -609,7 +613,7 @@ class StudentResourceController extends Controller
 
         $user = Auth::user();
 
-        $query = $user->constrainQuery(Student::query())
+        $query = $user->constrainStudents(Student::query())
             ->with(['club:id,name', 'category:id,name']);
 
         if (! empty($data['exclude'])) {

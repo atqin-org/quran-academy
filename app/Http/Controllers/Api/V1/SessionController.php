@@ -16,6 +16,7 @@ use App\Http\Resources\V1\SessionSheetResource;
 use App\Models\Program;
 use App\Models\ProgramSession;
 use App\Models\Student;
+use App\Models\User;
 use Dedoc\Scramble\Attributes\Group;
 use Dedoc\Scramble\Attributes\PathParameter;
 use Illuminate\Http\JsonResponse;
@@ -41,9 +42,9 @@ class SessionController extends Controller
         $order = $request->validated('order', 'asc');
 
         $sessions = ProgramSession::query()
-            ->whereHas('program', fn ($query) => $user->constrainQuery($query))
+            ->whereHas('program', fn ($query) => $user->constrainPrograms($query))
             ->with(['program.club', 'program.category', 'program.group'])
-            ->withCount('attendances')
+            ->withCount(['attendances' => fn ($query) => $user->constrainAttendances($query)])
             ->unless($request->boolean('include_canceled'), fn ($query) => $query->where('status', '!=', 'canceled'))
             ->when($request->validated('from'), fn ($query, $from) => $query->whereDate('session_date', '>=', $from))
             ->when($request->validated('to'), fn ($query, $to) => $query->whereDate('session_date', '<=', $to))
@@ -56,7 +57,7 @@ class SessionController extends Controller
         $expectedCounts = $sessions->getCollection()
             ->pluck('program')
             ->unique('id')
-            ->mapWithKeys(fn (Program $program): array => [$program->id => self::expectedStudentsCount($program)]);
+            ->mapWithKeys(fn (Program $program): array => [$program->id => self::expectedStudentsCount($program, $user)]);
 
         $sessions->getCollection()->each(
             fn (ProgramSession $session) => $session->setAttribute('expected_count', $expectedCounts[$session->program_id])
@@ -91,7 +92,7 @@ class SessionController extends Controller
         $this->authorizeSession($request, $session);
 
         $session->load(['program.club', 'program.category', 'program.group']);
-        $session->setRelation('sheetStudents', $session->sheetQuery()->get());
+        $session->setRelation('sheetStudents', $session->sheetQuery($request->user())->get());
 
         return new SessionSheetResource($session);
     }
@@ -99,16 +100,13 @@ class SessionController extends Controller
     /**
      * Add a session to a program.
      *
-     * An extra (exceptional) session outside the program's weekly days. Same access as the program.
+     * An extra (exceptional) session outside the program's weekly days. For users who may change the program
+     * (`program.can_manage`).
      */
     #[PathParameter('program', 'Program id.', example: 3)]
     public function store(StoreSessionRequest $request, Program $program, CreateSessionAction $createSession): JsonResponse
     {
-        abort_unless(
-            $request->user()->canAccess($program->club_id, $program->category_id),
-            403,
-            'غير مصرح لك بالوصول إلى هذا البرنامج'
-        );
+        abort_unless($request->user()->canManageProgram($program), 403, 'غير مصرح لك بتعديل هذا البرنامج');
 
         $session = $createSession->execute(
             $program,
@@ -118,7 +116,7 @@ class SessionController extends Controller
             $request->user(),
         );
 
-        return $this->resource($session)->response()->setStatusCode(201);
+        return $this->resource($request, $session)->response()->setStatusCode(201);
     }
 
     /**
@@ -129,7 +127,7 @@ class SessionController extends Controller
     #[PathParameter('session', 'Session id.', example: 157)]
     public function update(UpdateSessionRequest $request, ProgramSession $session, UpdateSessionAction $updateSession): SessionResource
     {
-        $this->authorizeSession($request, $session);
+        $this->authorizeSessionManagement($request, $session);
 
         $updateSession->execute(
             $session,
@@ -139,7 +137,7 @@ class SessionController extends Controller
             $request->user(),
         );
 
-        return $this->resource($session);
+        return $this->resource($request, $session);
     }
 
     /**
@@ -150,11 +148,11 @@ class SessionController extends Controller
     #[PathParameter('session', 'Session id.', example: 157)]
     public function cancel(Request $request, ProgramSession $session, CancelSessionAction $cancelSession): SessionResource
     {
-        $this->authorizeSession($request, $session);
+        $this->authorizeSessionManagement($request, $session);
 
         $cancelSession->execute($session, $request->user());
 
-        return $this->resource($session);
+        return $this->resource($request, $session);
     }
 
     /**
@@ -166,42 +164,54 @@ class SessionController extends Controller
     #[PathParameter('session', 'Session id.', example: 157)]
     public function optional(SetSessionOptionalRequest $request, ProgramSession $session, SetSessionOptionalAction $setOptional): SessionResource
     {
-        $this->authorizeSession($request, $session);
+        $this->authorizeSessionManagement($request, $session);
 
         $setOptional->execute($session, $request->boolean('is_optional'), $request->user());
 
-        return $this->resource($session);
+        return $this->resource($request, $session);
     }
 
     private function authorizeSession(Request $request, ProgramSession $session): void
     {
         $program = $session->program;
 
-        abort_unless(
-            $request->user()->canAccess($program->club_id, $program->category_id),
-            403,
-            'غير مصرح لك بالوصول إلى هذه الحصة'
-        );
+        abort_unless($request->user()->canViewProgram($program), 403, 'غير مصرح لك بالوصول إلى هذه الحصة');
     }
 
-    private function resource(ProgramSession $session): SessionResource
+    /**
+     * Changing the session itself. A user limited to some groups cannot change a session of the whole class.
+     */
+    private function authorizeSessionManagement(Request $request, ProgramSession $session): void
     {
+        abort_unless($request->user()->canManageProgram($session->program), 403, 'غير مصرح لك بتعديل هذه الحصة');
+    }
+
+    private function resource(Request $request, ProgramSession $session): SessionResource
+    {
+        $user = $request->user();
+
         $session = ProgramSession::query()
             ->with(['program.club', 'program.category', 'program.group'])
-            ->withCount('attendances')
+            ->withCount(['attendances' => fn ($query) => $user->constrainAttendances($query)])
             ->findOrFail($session->id);
 
-        $session->setAttribute('expected_count', self::expectedStudentsCount($session->program));
+        $session->setAttribute('expected_count', self::expectedStudentsCount($session->program, $user));
 
         return new SessionResource($session);
     }
 
-    public static function expectedStudentsCount(Program $program): int
+    /**
+     * Students the program expects. For a viewer limited to some groups of the class, only their own.
+     */
+    public static function expectedStudentsCount(Program $program, ?User $viewer = null): int
     {
+        $viewerGroupIds = $viewer?->allowedGroupIds($program->club_id, $program->category_id);
+
         return Student::query()
             ->where('club_id', $program->club_id)
             ->where('category_id', $program->category_id)
             ->when($program->group_id, fn ($query) => $query->where('group_id', $program->group_id))
+            ->when($viewerGroupIds !== null, fn ($query) => $query->whereIn('group_id', $viewerGroupIds))
             ->count();
     }
 }

@@ -1,6 +1,7 @@
 import type {
   ApiBalances,
   ApiGroup,
+  ApiGroupChoices,
   ApiHizb,
   ApiNotification,
   ApiNotificationPreference,
@@ -253,8 +254,12 @@ export function createApi(baseUrl: string, token: string, onUnauthorized: () => 
     updateStudent: (studentId: number, body: StudentInput) =>
       data<ApiStudentDetail>(`/students/${studentId}`, { method: 'PUT', body }),
     studentOptions: () => data<ApiStudentOptions>('/student-options'),
-    groups: (clubId: number, categoryId: number) =>
-      data<ApiGroup[]>('/groups', { query: { club_id: clubId, category_id: categoryId } }),
+    groups: async (clubId: number, categoryId: number): Promise<ApiGroupChoices> => {
+      const answer = await call<{ data: ApiGroup[]; meta?: { restricted?: boolean } }>('/groups', {
+        query: { club_id: clubId, category_id: categoryId },
+      });
+      return { items: answer.data, restricted: answer.meta?.restricted === true };
+    },
 
     balances: (query: BalancesQuery) => call<ApiBalances>('/payments/balances', { query }),
     studentAccount: (studentId: number) => data<ApiStudentAccount>(`/students/${studentId}/payments`),

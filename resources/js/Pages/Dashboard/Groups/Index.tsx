@@ -30,6 +30,8 @@ type IndexProps = PageProps<{
     groups: Group[];
     ungroupedStudents: Student[];
     canCreateGroup: boolean;
+    /** False for a user limited to some groups of the category. */
+    canManageClass: boolean;
     totalStudents: number;
 }>;
 
@@ -41,6 +43,7 @@ export default function Index({
     groups,
     ungroupedStudents,
     canCreateGroup,
+    canManageClass,
     totalStudents,
 }: IndexProps) {
     useFlashToast();
@@ -90,13 +93,13 @@ export default function Index({
                                 <Download className="h-4 w-4" />
                                 تصدير الحضور
                             </Button>
-                            {groups.length >= 2 && (
+                            {canManageClass && groups.length >= 2 && (
                                 <Button variant="outline" onClick={() => setMergeOpen(true)}>
                                     <Merge className="h-4 w-4" />
                                     دمج أفواج
                                 </Button>
                             )}
-                            {createButton}
+                            {canManageClass && createButton}
                         </>
                     )
                 }
@@ -154,6 +157,7 @@ export default function Index({
                                     key={selectedCategory.id}
                                     groups={groups}
                                     ungrouped={ungroupedStudents}
+                                    canManage={canManageClass}
                                 />
                             )}
                         </>

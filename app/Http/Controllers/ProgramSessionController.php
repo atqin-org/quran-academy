@@ -30,7 +30,7 @@ class ProgramSessionController extends Controller
      */
     private function ensureOnRoster(ProgramSession $session, Student $student, string $field = 'student_id'): void
     {
-        if (! $session->hasOnRoster($student)) {
+        if (! $session->hasOnRoster($student, Auth::user())) {
             throw ValidationException::withMessages([$field => 'الطالب غير مسجل في هذه الحصة']);
         }
     }
@@ -64,8 +64,19 @@ class ProgramSessionController extends Controller
         $user = Auth::user();
         $program = $session->program;
 
-        if (! $user->canAccess($program->club_id, $program->category_id)) {
+        if (! $user->canViewProgram($program)) {
             abort(403, 'غير مصرح لك بالوصول إلى هذه الحصة');
+        }
+    }
+
+    /**
+     * Changing the session itself (time, cancelling, optional). A user limited to some groups cannot change a
+     * session of the whole class; they still record their own students in it.
+     */
+    private function authorizeSessionManagement(ProgramSession $session): void
+    {
+        if (! Auth::user()->canManageProgram($session->program)) {
+            abort(403, 'غير مصرح لك بتعديل هذه الحصة');
         }
     }
 
@@ -75,8 +86,8 @@ class ProgramSessionController extends Controller
     private function authorizeProgramAccess(Program $program): void
     {
         $user = Auth::user();
-        if (! $user->canAccess($program->club_id, $program->category_id)) {
-            abort(403, 'غير مصرح لك بالوصول إلى هذا البرنامج');
+        if (! $user->canManageProgram($program)) {
+            abort(403, 'غير مصرح لك بتعديل هذا البرنامج');
         }
     }
 
@@ -109,7 +120,7 @@ class ProgramSessionController extends Controller
 
         $program = $session->program;
 
-        $studentsQuery = $session->rosterQuery()
+        $studentsQuery = $session->rosterQuery(Auth::user())
             ->with([
                 'category',
                 'club',
@@ -138,6 +149,7 @@ class ProgramSessionController extends Controller
                 'name' => $program->name,
                 'group_id' => $program->group_id,
                 'group_name' => $program->group?->name,
+                'can_manage' => Auth::user()->canManageProgram($program),
             ],
             'students' => $students->map(function ($s) use ($hizbNumberToId) {
                 // Get last hizb ID based on current direction
@@ -225,7 +237,7 @@ class ProgramSessionController extends Controller
      */
     public function update(Request $request, ProgramSession $session)
     {
-        $this->authorizeSessionAccess($session);
+        $this->authorizeSessionManagement($session);
 
         $request->validate([
             'session_date' => 'required|date',
@@ -245,7 +257,7 @@ class ProgramSessionController extends Controller
      */
     public function cancel(ProgramSession $session)
     {
-        $this->authorizeSessionAccess($session);
+        $this->authorizeSessionManagement($session);
 
         (new CancelSessionAction)->execute($session, Auth::user());
 
@@ -259,7 +271,7 @@ class ProgramSessionController extends Controller
      */
     public function toggleOptional(Request $request, ProgramSession $session)
     {
-        $this->authorizeSessionAccess($session);
+        $this->authorizeSessionManagement($session);
 
         $validated = $request->validate([
             'is_optional' => 'required|boolean',
@@ -436,6 +448,7 @@ class ProgramSessionController extends Controller
 
         $data = $request->validated();
         $student = Student::findOrFail($data['student_id']);
+        $this->ensureOnRoster($session, $student);
 
         try {
             $result = (new RecordRepetitionsAction)->execute($session, $student, $data['sections']);

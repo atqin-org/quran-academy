@@ -22,6 +22,8 @@ import { TPersonnelForm } from "../Types/Personnel";
 export interface PersonnelFormOptions extends Record<string, unknown> {
     clubs: { id: number; name: string }[];
     categories?: { id: number; name: string; display_name?: string }[];
+    /** Groups a member can be limited to. `deleted` ones are only listed for a member still limited to them. */
+    groups?: { id: number; name: string; club_id: number; category_id: number; deleted: boolean }[];
 }
 
 interface PersonnelFormProps extends PersonnelFormOptions {
@@ -48,6 +50,7 @@ export default function PersonnelForm({
     errors,
     clubs,
     categories = [],
+    groups = [],
     processing,
     onSubmit,
 }: PersonnelFormProps) {
@@ -73,17 +76,39 @@ export default function PersonnelForm({
             data.clubs.filter((club) => club !== id)
         );
         setData("club_categories", remaining);
+        dropGroups((group) => group.club_id === id);
     };
 
     const toggleCategory = (club: number, category: number) => {
         const current = data.club_categories?.[club] ?? [];
+        const picked = !current.includes(category);
         setData("club_categories", {
             ...data.club_categories,
-            [club]: current.includes(category)
-                ? current.filter((id) => id !== category)
-                : [...current, category],
+            [club]: picked ? [...current, category] : current.filter((id) => id !== category),
         });
+        if (!picked) {
+            dropGroups((group) => group.club_id === club && group.category_id === category);
+        }
     };
+
+    const pickedGroups = data.groups ?? [];
+
+    /** A group only counts inside a picked category, so it goes when its category or club does. */
+    const dropGroups = (gone: (group: NonNullable<PersonnelFormOptions["groups"]>[number]) => boolean) => {
+        const removed = groups.filter(gone).map((group) => group.id);
+        if (removed.some((id) => pickedGroups.includes(id))) {
+            setData(
+                "groups",
+                pickedGroups.filter((id) => !removed.includes(id))
+            );
+        }
+    };
+
+    const toggleGroup = (group: number) =>
+        setData(
+            "groups",
+            pickedGroups.includes(group) ? pickedGroups.filter((id) => id !== group) : [...pickedGroups, group]
+        );
 
     const submit = async (event: FormEvent) => {
         event.preventDefault();
@@ -214,7 +239,7 @@ export default function PersonnelForm({
                         {data.role !== "admin" && data.clubs.length > 0 && categories.length > 0 && (
                             <Group
                                 label="الأقسام المسموح بها"
-                                hint="بدون اختيار أي قسم تُتاح جميع الأقسام في النادي."
+                                hint="بدون اختيار أي قسم تُتاح جميع الأقسام في النادي. وعند اختيار قسم يمكن حصر الموظف في أفواج منه؛ بدون اختيار أي فوج يُتاح القسم كاملًا."
                             >
                                 {data.clubs.map((clubId) => {
                                     const selected = data.club_categories?.[clubId] ?? [];
@@ -241,9 +266,67 @@ export default function PersonnelForm({
                                                 ))}
                                             </div>
                                             {error && <p className="text-body-xs text-danger-fg">{error}</p>}
+                                            {categories
+                                                .filter((category) => selected.includes(category.id))
+                                                .map((category) => {
+                                                    const options = groups.filter(
+                                                        (group) =>
+                                                            group.club_id === clubId &&
+                                                            group.category_id === category.id
+                                                    );
+                                                    if (options.length === 0) {
+                                                        return null;
+                                                    }
+                                                    const limitedTo = options.filter((group) =>
+                                                        pickedGroups.includes(group.id)
+                                                    );
+                                                    return (
+                                                        <div
+                                                            key={category.id}
+                                                            className="flex flex-col gap-2 border-t pt-3"
+                                                        >
+                                                            <div className="flex items-center justify-between gap-2">
+                                                                <span className="text-body-xs text-fg-muted">
+                                                                    أفواج {category.display_name ?? category.name}
+                                                                </span>
+                                                                <Badge variant="secondary">
+                                                                    {limitedTo.length === 0
+                                                                        ? "جميع الأفواج"
+                                                                        : `${limitedTo.length} فوج`}
+                                                                </Badge>
+                                                            </div>
+                                                            <div className="flex flex-wrap gap-2">
+                                                                {options.map((group) => (
+                                                                    <Chip
+                                                                        key={group.id}
+                                                                        active={pickedGroups.includes(group.id)}
+                                                                        onClick={() => toggleGroup(group.id)}
+                                                                    >
+                                                                        {group.deleted
+                                                                            ? `${group.name} (محذوف)`
+                                                                            : group.name}
+                                                                    </Chip>
+                                                                ))}
+                                                            </div>
+                                                            {limitedTo.length > 0 &&
+                                                                limitedTo.every((group) => group.deleted) && (
+                                                                    <p className="text-body-xs text-warning-fg">
+                                                                        الأفواج المختارة محذوفة، فلا يرى الموظف شيئًا
+                                                                        في هذا القسم. اختر فوجًا آخر أو ألغِ
+                                                                        الاختيار.
+                                                                    </p>
+                                                                )}
+                                                        </div>
+                                                    );
+                                                })}
                                         </div>
                                     );
                                 })}
+                                {errors.groups && (
+                                    <p role="alert" className="text-body-xs text-danger-fg">
+                                        {errors.groups}
+                                    </p>
+                                )}
                             </Group>
                         )}
                     </SectionCard>

@@ -17,9 +17,11 @@ type ManageProps = PageProps<{
     category: { id: number; name: string; display_name: string };
     groups: Group[];
     ungroupedStudents: Student[];
+    /** False for a user limited to some groups of the category. */
+    canManageClass: boolean;
 }>;
 
-export default function Manage({ auth, club, category, groups, ungroupedStudents }: ManageProps) {
+export default function Manage({ auth, club, category, groups, ungroupedStudents, canManageClass }: ManageProps) {
     useFlashToast();
     const [mergeOpen, setMergeOpen] = useState(false);
     const [creating, setCreating] = useState(false);
@@ -43,18 +45,20 @@ export default function Manage({ auth, club, category, groups, ungroupedStudents
                     { label: club.name, href: route("groups.clubGroups", { club: club.id, category: category.id }) },
                 ]}
                 actions={
-                    <>
-                        {groups.length >= 2 && (
-                            <Button variant="outline" onClick={() => setMergeOpen(true)}>
-                                <Merge className="h-4 w-4" />
-                                دمج أفواج
+                    canManageClass && (
+                        <>
+                            {groups.length >= 2 && (
+                                <Button variant="outline" onClick={() => setMergeOpen(true)}>
+                                    <Merge className="h-4 w-4" />
+                                    دمج أفواج
+                                </Button>
+                            )}
+                            <Button onClick={create} disabled={creating}>
+                                {creating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+                                إنشاء فوج جديد
                             </Button>
-                        )}
-                        <Button onClick={create} disabled={creating}>
-                            {creating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
-                            إنشاء فوج جديد
-                        </Button>
-                    </>
+                        </>
+                    )
                 }
             />
 
@@ -72,7 +76,7 @@ export default function Manage({ auth, club, category, groups, ungroupedStudents
                     className="rounded-xl border"
                 />
             ) : (
-                <GroupBoard groups={groups} ungrouped={ungroupedStudents} withCapacity />
+                <GroupBoard groups={groups} ungrouped={ungroupedStudents} withCapacity canManage={canManageClass} />
             )}
 
             <MergeDialog open={mergeOpen} onOpenChange={setMergeOpen} groups={groups} />

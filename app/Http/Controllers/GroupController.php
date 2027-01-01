@@ -11,6 +11,8 @@ use App\Models\Category;
 use App\Models\Club;
 use App\Models\Group;
 use App\Models\Student;
+use App\Models\User;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -34,15 +36,75 @@ class GroupController extends Controller
     }
 
     /**
-     * Abort unless the user may access every given student's class.
+     * Abort unless the user has the class as a whole: creating, deleting and merging its groups and setting
+     * their capacity is not for a user limited to some of them.
+     */
+    private function authorizeClassManagement(?int $clubId, ?int $categoryId): void
+    {
+        if (! auth()->user()->canManageClass($clubId, $categoryId)) {
+            abort(403, 'غير مصرح لك بإدارة أفواج هذا الفصل');
+        }
+    }
+
+    /**
+     * Abort unless the user may access every given student.
      *
      * @param  iterable<Student>  $students
      */
     private function authorizeStudentsAccess(iterable $students): void
     {
         foreach ($students as $student) {
-            $this->authorizeClassAccess($student->club_id, $student->category_id);
+            if (! auth()->user()->canAccessStudent($student)) {
+                abort(403, 'غير مصرح لك بالوصول إلى هذا الطالب');
+            }
         }
+    }
+
+    /**
+     * Abort unless the user may move students into the target: one of their groups when they are limited to some.
+     */
+    private function authorizeTargetGroup(?int $clubId, ?int $categoryId, ?Group $targetGroup): void
+    {
+        if (! auth()->user()->canAccessGroup($clubId, $categoryId, $targetGroup?->id)) {
+            abort(403, 'غير مصرح لك بالنقل إلى هذا الفوج');
+        }
+    }
+
+    /**
+     * The active groups of a class the user may see, with their students.
+     *
+     * @return Collection<int, Group>
+     */
+    private function visibleGroups(int $clubId, int $categoryId): Collection
+    {
+        $ownGroupIds = auth()->user()->allowedGroupIds($clubId, $categoryId);
+
+        return Group::where('club_id', $clubId)
+            ->where('category_id', $categoryId)
+            ->where('is_active', true)
+            ->when($ownGroupIds !== null, fn ($query) => $query->whereIn('id', $ownGroupIds))
+            ->withCount('students')
+            ->with(['students' => function ($query) {
+                $query->orderBy('first_name')->select('id', 'first_name', 'last_name', 'group_id');
+            }])
+            ->orderBy('order')
+            ->get();
+    }
+
+    /**
+     * Students of a class without a group. None for a user limited to some groups.
+     *
+     * @return Collection<int, Student>
+     */
+    private function visibleUngroupedStudents(int $clubId, int $categoryId): Collection
+    {
+        return auth()->user()->constrainStudents(Student::query())
+            ->where('club_id', $clubId)
+            ->where('category_id', $categoryId)
+            ->whereNull('group_id')
+            ->orderBy('first_name')
+            ->select('id', 'first_name', 'last_name', 'group_id')
+            ->get();
     }
 
     /**
@@ -64,32 +126,21 @@ class GroupController extends Controller
         $ungroupedStudents = [];
 
         if ($selectedCategory) {
-            $groups = Group::where('club_id', $club->id)
-                ->where('category_id', $selectedCategory->id)
-                ->where('is_active', true)
-                ->withCount('students')
-                ->with(['students' => function ($query) {
-                    $query->orderBy('first_name')->select('id', 'first_name', 'last_name', 'group_id');
-                }])
-                ->orderBy('order')
-                ->get();
-
-            $ungroupedStudents = Student::where('club_id', $club->id)
-                ->where('category_id', $selectedCategory->id)
-                ->whereNull('group_id')
-                ->orderBy('first_name')
-                ->select('id', 'first_name', 'last_name', 'group_id')
-                ->get();
+            $groups = $this->visibleGroups($club->id, $selectedCategory->id);
+            $ungroupedStudents = $this->visibleUngroupedStudents($club->id, $selectedCategory->id);
         }
 
         // Check if new group can be created
         $canCreateGroup = false;
+        $canManageClass = false;
         $totalStudents = 0;
         if ($selectedCategory) {
-            $totalStudents = Student::where('club_id', $club->id)
+            $totalStudents = auth()->user()->constrainStudents(Student::query())
+                ->where('club_id', $club->id)
                 ->where('category_id', $selectedCategory->id)
                 ->count();
-            $canCreateGroup = CreateGroupAction::canCreateNewGroup($club->id, $selectedCategory->id);
+            $canManageClass = auth()->user()->canManageClass($club->id, $selectedCategory->id);
+            $canCreateGroup = $canManageClass && CreateGroupAction::canCreateNewGroup($club->id, $selectedCategory->id);
         }
 
         return Inertia::render('Dashboard/Groups/Index', [
@@ -98,17 +149,23 @@ class GroupController extends Controller
                 'id' => $cat->id,
                 'name' => $cat->name,
                 'display_name' => $cat->display_name,
-                'students_count' => Student::where('club_id', $club->id)
+                'students_count' => auth()->user()->constrainStudents(Student::query())
+                    ->where('club_id', $club->id)
                     ->where('category_id', $cat->id)
                     ->count(),
                 'groups_count' => Group::where('club_id', $club->id)
                     ->where('category_id', $cat->id)
+                    ->when(
+                        auth()->user()->allowedGroupIds($club->id, $cat->id) !== null,
+                        fn ($query) => $query->whereIn('id', auth()->user()->allowedGroupIds($club->id, $cat->id))
+                    )
                     ->count(),
             ]),
             'selectedCategory' => $selectedCategory?->only('id', 'name', 'display_name'),
             'groups' => $groups,
             'ungroupedStudents' => $ungroupedStudents,
             'canCreateGroup' => $canCreateGroup,
+            'canManageClass' => $canManageClass,
             'totalStudents' => $totalStudents,
         ]);
     }
@@ -125,14 +182,18 @@ class GroupController extends Controller
 
         $this->authorizeClassAccess((int) $request->club_id, (int) $request->category_id);
 
+        $ownGroupIds = auth()->user()->allowedGroupIds((int) $request->club_id, (int) $request->category_id);
+
         $groups = Group::where('club_id', $request->club_id)
             ->where('category_id', $request->category_id)
             ->where('is_active', true)
+            ->when($ownGroupIds !== null, fn ($query) => $query->whereIn('id', $ownGroupIds))
             ->withCount('students')
             ->orderBy('order')
             ->get();
 
-        return response()->json(['groups' => $groups]);
+        // `restricted`: the user is limited to these groups, so "no group" is not a choice for them.
+        return response()->json(['groups' => $groups, 'restricted' => $ownGroupIds !== null]);
     }
 
     /**
@@ -142,28 +203,15 @@ class GroupController extends Controller
     {
         $this->authorizeClassAccess($club->id, $category->id);
 
-        $groups = Group::where('club_id', $club->id)
-            ->where('category_id', $category->id)
-            ->where('is_active', true)
-            ->withCount('students')
-            ->with(['students' => function ($query) {
-                $query->orderBy('first_name')->select('id', 'first_name', 'last_name', 'group_id');
-            }])
-            ->orderBy('order')
-            ->get();
-
-        $ungroupedStudents = Student::where('club_id', $club->id)
-            ->where('category_id', $category->id)
-            ->whereNull('group_id')
-            ->orderBy('first_name')
-            ->select('id', 'first_name', 'last_name', 'group_id')
-            ->get();
+        $groups = $this->visibleGroups($club->id, $category->id);
+        $ungroupedStudents = $this->visibleUngroupedStudents($club->id, $category->id);
 
         return Inertia::render('Dashboard/Groups/Manage', [
             'club' => $club->only('id', 'name'),
             'category' => $category->only('id', 'name', 'display_name'),
             'groups' => $groups,
             'ungroupedStudents' => $ungroupedStudents,
+            'canManageClass' => auth()->user()->canManageClass($club->id, $category->id),
         ]);
     }
 
@@ -175,6 +223,20 @@ class GroupController extends Controller
         $this->authorizeClassAccess($club->id, $category->id);
 
         $groupIds = $request->groupIds();
+        $ownGroupIds = auth()->user()->allowedGroupIds($club->id, $category->id);
+
+        if ($ownGroupIds !== null) {
+            if ($groupIds !== null && array_diff($groupIds, $ownGroupIds) !== []) {
+                throw ValidationException::withMessages(['group_ids' => User::FORBIDDEN_GROUP_MESSAGE]);
+            }
+
+            $groupIds ??= Group::where('club_id', $club->id)
+                ->where('category_id', $category->id)
+                ->where('is_active', true)
+                ->whereIn('id', $ownGroupIds)
+                ->pluck('id')
+                ->all();
+        }
 
         if ($groupIds !== null) {
             $classGroupsCount = Group::where('club_id', $club->id)
@@ -227,7 +289,7 @@ class GroupController extends Controller
             'student_ids.*' => 'exists:students,id',
         ]);
 
-        $this->authorizeClassAccess((int) $request->club_id, (int) $request->category_id);
+        $this->authorizeClassManagement((int) $request->club_id, (int) $request->category_id);
         $this->authorizeStudentsAccess(Student::whereIn('id', $request->input('student_ids', []))->get());
 
         // Check if group creation is allowed
@@ -304,7 +366,7 @@ class GroupController extends Controller
             'capacity' => 'nullable|integer|min:1',
         ]);
 
-        $this->authorizeClassAccess($group->club_id, $group->category_id);
+        $this->authorizeClassManagement($group->club_id, $group->category_id);
 
         $oldCapacity = $group->capacity;
         $group->update(['capacity' => $validated['capacity'] ?? null]);
@@ -327,7 +389,7 @@ class GroupController extends Controller
      */
     public function destroy(Group $group): RedirectResponse
     {
-        $this->authorizeClassAccess($group->club_id, $group->category_id);
+        $this->authorizeClassManagement($group->club_id, $group->category_id);
 
         if ($group->students()->count() > 0) {
             return redirect()->back()->with('error', 'لا يمكن حذف الفوج لأنه يحتوي على طلاب');
@@ -391,8 +453,8 @@ class GroupController extends Controller
 
         $sourceGroup = Group::findOrFail($request->source_group_id);
         $targetGroup = Group::findOrFail($request->target_group_id);
-        $this->authorizeClassAccess($sourceGroup->club_id, $sourceGroup->category_id);
-        $this->authorizeClassAccess($targetGroup->club_id, $targetGroup->category_id);
+        $this->authorizeClassManagement($sourceGroup->club_id, $sourceGroup->category_id);
+        $this->authorizeClassManagement($targetGroup->club_id, $targetGroup->category_id);
 
         // Verify both groups belong to same club+category
         if ($sourceGroup->club_id !== $targetGroup->club_id ||
@@ -445,6 +507,7 @@ class GroupController extends Controller
         $student = Student::findOrFail($request->student_id);
         $targetGroup = $request->group_id ? Group::find($request->group_id) : null;
         $this->authorizeStudentsAccess([$student]);
+        $this->authorizeTargetGroup($student->club_id, $student->category_id, $targetGroup);
 
         // Check if groups exist for this club+category
         $groupCount = Group::where('club_id', $student->club_id)
@@ -502,6 +565,7 @@ class GroupController extends Controller
         $firstStudent = Student::find($request->student_ids[0]);
         $clubId = $firstStudent->club_id;
         $categoryId = $firstStudent->category_id;
+        $this->authorizeTargetGroup($clubId, $categoryId, $targetGroup);
 
         // Check if groups exist for this club+category
         $groupCount = Group::where('club_id', $clubId)

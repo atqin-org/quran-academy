@@ -89,7 +89,7 @@ class SessionReminderNotifier
         $count = 0;
 
         foreach ($users as $user) {
-            if (! $user->canAccess($program?->club_id, $program?->category_id)) {
+            if (! ($program ? $user->canViewProgram($program) : $user->isAdmin())) {
                 continue;
             }
 

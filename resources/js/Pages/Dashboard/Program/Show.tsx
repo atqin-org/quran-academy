@@ -54,6 +54,8 @@ interface ShowProps {
         start_date: string | null;
         end_date: string | null;
         days_of_week: string[] | null;
+        /** False for a user limited to some groups when the program is for the whole category. */
+        can_manage: boolean;
         future_sessions: ProgramSession[];
         old_sessions: ProgramSession[];
     };
@@ -78,18 +80,20 @@ export default function Show({ auth, program }: ShowProps) {
                 description={[program.subject_name, program.club_name, days.join("، ") || "لم يتم تحديد أيام"].join(" · ")}
                 breadcrumbs={[{ label: "البرامج", href: route("programs.index") }]}
                 actions={
-                    <>
-                        <Button variant="outline" asChild>
-                            <Link href={route("programs.edit", program.id)}>
-                                <Pencil className="h-4 w-4" />
-                                تعديل البرنامج
-                            </Link>
-                        </Button>
-                        <Button onClick={() => setAdding(true)}>
-                            <Plus className="h-4 w-4" />
-                            إضافة حصة استثنائية
-                        </Button>
-                    </>
+                    program.can_manage && (
+                        <>
+                            <Button variant="outline" asChild>
+                                <Link href={route("programs.edit", program.id)}>
+                                    <Pencil className="h-4 w-4" />
+                                    تعديل البرنامج
+                                </Link>
+                            </Button>
+                            <Button onClick={() => setAdding(true)}>
+                                <Plus className="h-4 w-4" />
+                                إضافة حصة استثنائية
+                            </Button>
+                        </>
+                    )
                 }
             />
 
@@ -120,6 +124,7 @@ export default function Show({ auth, program }: ShowProps) {
                 <SessionList
                     title="الحصص القادمة"
                     sessions={program.future_sessions}
+                    canManage={program.can_manage}
                     emptyIcon={CalendarDays}
                     emptyTitle="لا توجد حصص قادمة"
                     emptyText="أضف حصة استثنائية أو عدّل مدة البرنامج."
@@ -127,6 +132,7 @@ export default function Show({ auth, program }: ShowProps) {
                 <SessionList
                     title="الحصص السابقة"
                     sessions={program.old_sessions}
+                    canManage={program.can_manage}
                     emptyIcon={History}
                     emptyTitle="لا توجد حصص سابقة"
                     emptyText="تظهر هنا بعد مرور موعدها."
@@ -150,12 +156,13 @@ export default function Show({ auth, program }: ShowProps) {
 interface SessionListProps {
     title: string;
     sessions: ProgramSession[];
+    canManage: boolean;
     emptyIcon: typeof CalendarDays;
     emptyTitle: string;
     emptyText: string;
 }
 
-function SessionList({ title, sessions, emptyIcon, emptyTitle, emptyText }: SessionListProps) {
+function SessionList({ title, sessions, canManage, emptyIcon, emptyTitle, emptyText }: SessionListProps) {
     return (
         <section className="flex flex-col gap-3">
             <div className="flex items-center gap-2">
@@ -172,7 +179,7 @@ function SessionList({ title, sessions, emptyIcon, emptyTitle, emptyText }: Sess
             ) : (
                 <ul className="flex flex-col gap-2">
                     {sessions.map((session) => (
-                        <SessionRow key={session.id} session={session} />
+                        <SessionRow key={session.id} session={session} canManage={canManage} />
                     ))}
                 </ul>
             )}
@@ -180,7 +187,7 @@ function SessionList({ title, sessions, emptyIcon, emptyTitle, emptyText }: Sess
     );
 }
 
-function SessionRow({ session }: { session: ProgramSession }) {
+function SessionRow({ session, canManage }: { session: ProgramSession; canManage: boolean }) {
     const [editing, setEditing] = useState(false);
     const [canceling, setCanceling] = useState(false);
     const [processing, setProcessing] = useState(false);
@@ -261,7 +268,7 @@ function SessionRow({ session }: { session: ProgramSession }) {
                             تسجيل الحضور
                         </Link>
                     </DropdownMenuItem>
-                    {session.status !== "completed" && (
+                    {canManage && session.status !== "completed" && (
                         <>
                             <DropdownMenuItem onSelect={() => setEditing(true)}>
                                 <Pencil className="h-4 w-4 text-fg-muted" />

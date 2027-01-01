@@ -58,7 +58,7 @@ class StudentOptionsController extends Controller
     /**
      * Groups of a club and category.
      *
-     * The active groups (أفواج) a student of this class can join.
+     * The active groups (أفواج) a student of this class can join. A user limited to some groups gets only those.
      */
     public function groups(ListGroupsRequest $request): JsonResponse
     {
@@ -67,10 +67,13 @@ class StudentOptionsController extends Controller
 
         abort_unless($request->user()->canAccess($clubId, $categoryId), 403, 'غير مصرح لك بالوصول إلى هذا الفصل');
 
+        $ownGroupIds = $request->user()->allowedGroupIds($clubId, $categoryId);
+
         $groups = StudentGroup::query()
             ->where('club_id', $clubId)
             ->where('category_id', $categoryId)
             ->where('is_active', true)
+            ->when($ownGroupIds !== null, fn ($query) => $query->whereIn('id', $ownGroupIds))
             ->withCount('students')
             ->orderBy('order')
             ->get()
@@ -87,6 +90,16 @@ class StudentOptionsController extends Controller
              * @example [{"id":4,"name":"أ","students_count":12}]
              */
             'data' => $groups,
+            'meta' => [
+                /**
+                 * True when the user is limited to these groups of the class: a student or program they save
+                 * here must be in one of them, so "no group" is not a choice. Added in API version 6; treat a
+                 * missing value as false.
+                 *
+                 * @example false
+                 */
+                'restricted' => $ownGroupIds !== null,
+            ],
         ]);
     }
 }
