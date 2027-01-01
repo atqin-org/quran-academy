@@ -1,3 +1,10 @@
+## [0.1.15](https://github.com/atqin-org/quran-academy/compare/v0.1.14...v0.1.15) (2027-01-01)
+
+
+### Features
+
+* student archive, programs and sessions in the API, under-10 category merge, backup fix ([ad3e9d6](https://github.com/atqin-org/quran-academy/commit/ad3e9d6eb57713b17497963cf2712c903a05b1c1))
+
 ## [0.1.14](https://github.com/atqin-org/quran-academy/compare/v0.1.13...v0.1.14) (2026-12-18)
 
 
