@@ -1,3 +1,10 @@
+## [0.1.20](https://github.com/atqin-org/quran-academy/compare/v0.1.19...v0.1.20) (2027-01-01)
+
+
+### Features
+
+* implement app update feature with GitHub releases integration ([dc9f532](https://github.com/atqin-org/quran-academy/commit/dc9f53246d794b9f90d8277a255abc9bb6e0178d))
+
 ## [0.1.19](https://github.com/atqin-org/quran-academy/compare/v0.1.18...v0.1.19) (2027-01-01)
 
 
