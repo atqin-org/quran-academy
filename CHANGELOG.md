@@ -1,3 +1,10 @@
+## [0.1.16](https://github.com/atqin-org/quran-academy/compare/v0.1.15...v0.1.16) (2027-01-01)
+
+
+### Features
+
+* update backup download route to accept manual and scheduled backup types, add tests for download link validation ([8db5f94](https://github.com/atqin-org/quran-academy/commit/8db5f942e8d3ddce9caa557a7bec63a26cef6b12))
+
 ## [0.1.15](https://github.com/atqin-org/quran-academy/compare/v0.1.14...v0.1.15) (2027-01-01)
 
 

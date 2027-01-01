@@ -80,7 +80,7 @@ Route::middleware(['auth', 'verified', 'force-password'])->group(function () {
         Route::get('/', [BackupController::class, 'index'])->name('backup.index');
         Route::get('/download/{filename}', [BackupController::class, 'download'])
             ->name('backup.download')
-            ->where('filename', '[\d]{4}-[\d]{2}-[\d]{2}-[\d]{2}-[\d]{2}-[\d]{2}\.zip');
+            ->where('filename', '[\d]{4}-[\d]{2}-[\d]{2}-[\d]{2}-[\d]{2}-[\d]{2}(-(manual|scheduled))?\.zip');
         Route::delete('/', [BackupController::class, 'destroy'])->name('backup.destroy');
         Route::post('/restore', [BackupController::class, 'restore'])->name('backup.restore');
         Route::get('/settings', [BackupController::class, 'getSettings'])->name('backup.settings');
