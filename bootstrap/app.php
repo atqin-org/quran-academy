@@ -19,9 +19,13 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware) {
+        // The preload header lists one file per line of JavaScript the page needs. Unlimited, it reached
+        // 8 to 10 KB on the students and statistics pages, and the production web server (LiteSpeed)
+        // answers its own 500 page when a single response header is larger than 8 KB. The page's HTML
+        // still preloads every file; the header only needs the first ones.
         $middleware->web(append: [
             HandleInertiaRequests::class,
-            AddLinkHeadersForPreloadedAssets::class,
+            AddLinkHeadersForPreloadedAssets::using(limit: 15),
         ]);
 
         $middleware->alias([
