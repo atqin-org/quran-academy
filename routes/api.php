@@ -39,12 +39,21 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::post('/notifications/{notification}/read', [NotificationController::class, 'markRead'])->name('notifications.read');
 
         Route::get('/quran/ahzab', [QuranController::class, 'ahzab'])->name('quran.ahzab');
+        Route::get('/subjects', [ProgramController::class, 'subjects'])->name('subjects.index');
         Route::get('/programs', [ProgramController::class, 'index'])->name('programs.index');
+        Route::post('/programs', [ProgramController::class, 'store'])->name('programs.store');
+        Route::get('/programs/{program}', [ProgramController::class, 'show'])->name('programs.show');
+        Route::put('/programs/{program}', [ProgramController::class, 'update'])->name('programs.update');
+        Route::delete('/programs/{program}', [ProgramController::class, 'destroy'])->name('programs.destroy');
+        Route::post('/programs/{program}/sessions', [SessionController::class, 'store'])->name('programs.sessions.store');
         Route::get('/student-options', [StudentOptionsController::class, 'index'])->name('student-options');
         Route::get('/groups', [StudentOptionsController::class, 'groups'])->name('groups.index');
 
         Route::get('/sessions', [SessionController::class, 'index'])->name('sessions.index');
         Route::get('/sessions/{session}', [SessionController::class, 'show'])->name('sessions.show');
+        Route::put('/sessions/{session}', [SessionController::class, 'update'])->name('sessions.update');
+        Route::post('/sessions/{session}/cancel', [SessionController::class, 'cancel'])->name('sessions.cancel');
+        Route::put('/sessions/{session}/optional', [SessionController::class, 'optional'])->name('sessions.optional');
 
         Route::put('/sessions/{session}/attendances/{student}', [SessionStudentController::class, 'updateStatus'])
             ->withTrashed()
@@ -62,6 +71,10 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::get('/students', [StudentController::class, 'index'])->name('students.index');
         Route::post('/students', [StudentController::class, 'store'])->name('students.store');
         Route::put('/students/{student}', [StudentController::class, 'update'])->name('students.update');
+        Route::delete('/students/{student}', [StudentController::class, 'destroy'])->name('students.destroy');
+        Route::post('/students/{student}/restore', [StudentController::class, 'restore'])
+            ->withTrashed()
+            ->name('students.restore');
         Route::get('/students/{student}', [StudentController::class, 'show'])
             ->withTrashed()
             ->name('students.show');

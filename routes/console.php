@@ -47,7 +47,8 @@ Schedule::call(function () {
     }
 
     if ($shouldRun) {
-        ProcessScheduledBackup::dispatch();
+        // Run it here: a server with no queue worker would otherwise never make its scheduled backups.
+        ProcessScheduledBackup::dispatchSync();
     }
 })->everyMinute()
     ->name('scheduled-backup')

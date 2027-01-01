@@ -15,21 +15,30 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 class BackupController extends Controller
 {
     /**
-     * Initiate a new backup process.
+     * Create a backup now.
+     *
+     * It runs inside the request, not on the queue: a database-only backup takes seconds, the page can then
+     * say whether it worked and why not, and a server with no queue worker still gets its backup.
      */
     public function backup(): JsonResponse
     {
-        $user_id = Auth::id();
-        ProcessDbBackup::dispatch($user_id);
-
         activity('backup')
             ->causedBy(Auth::user())
             ->event('initiated')
             ->log('تم بدء عملية النسخ الاحتياطي');
 
+        try {
+            ProcessDbBackup::dispatchSync(Auth::id());
+        } catch (\Throwable $exception) {
+            return response()->json([
+                'success' => false,
+                'message' => 'فشل النسخ الاحتياطي: '.$exception->getMessage(),
+            ], 500);
+        }
+
         return response()->json([
             'success' => true,
-            'message' => 'تم بدء عملية النسخ الاحتياطي بنجاح',
+            'message' => 'تم إنشاء النسخة الاحتياطية بنجاح',
         ]);
     }
 
@@ -52,7 +61,7 @@ class BackupController extends Controller
     {
         // Security: Validate filename format (only allow specific pattern)
         // Accepts: YYYY-MM-DD-HH-MM-SS.zip or YYYY-MM-DD-HH-MM-SS-type.zip
-        if (!preg_match('/^\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}(-(?:manual|scheduled))?\.zip$/', $filename)) {
+        if (! preg_match('/^\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}(-(?:manual|scheduled))?\.zip$/', $filename)) {
             abort(403, 'Invalid backup filename');
         }
 
@@ -62,7 +71,7 @@ class BackupController extends Controller
         $backupName = config('backup.backup.name', 'backup');
         $fullPath = storage_path("app/{$backupName}/{$filename}");
 
-        if (!file_exists($fullPath)) {
+        if (! file_exists($fullPath)) {
             return response()->json([
                 'success' => false,
                 'message' => 'ملف النسخة الاحتياطية غير موجود',
@@ -124,7 +133,7 @@ class BackupController extends Controller
 
         $backup = DatabaseBackup::findOrFail($validated['id']);
 
-        if (!$backup->fileExists()) {
+        if (! $backup->fileExists()) {
             return response()->json([
                 'success' => false,
                 'message' => 'ملف النسخة الاحتياطية غير موجود',

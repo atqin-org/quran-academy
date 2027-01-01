@@ -4,6 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Actions\Attendance\RecordAttendanceAction;
 use App\Actions\Repetition\RecordRepetitionsAction;
+use App\Actions\Session\CancelSessionAction;
+use App\Actions\Session\CreateSessionAction;
+use App\Actions\Session\SetSessionOptionalAction;
+use App\Actions\Session\UpdateSessionAction;
 use App\Http\Requests\StoreRepetitionsRequest;
 use App\Models\Group;
 use App\Models\Hizb;
@@ -11,7 +15,6 @@ use App\Models\Program;
 use App\Models\ProgramSession;
 use App\Models\Student;
 use App\Models\Thoman;
-use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
@@ -90,26 +93,7 @@ class ProgramSessionController extends Controller
             'end_time' => 'nullable|date_format:H:i',
         ]);
 
-        $session = ProgramSession::create([
-            'program_id' => $program->id,
-            'session_date' => Carbon::parse($request->session_date)->toDateString(),
-            'start_time' => $request->start_time,
-            'end_time' => $request->end_time,
-            'status' => 'scheduled',
-        ]);
-
-        activity('program_session')
-            ->performedOn($session)
-            ->causedBy(Auth::user())
-            ->event('created')
-            ->withProperties([
-                'program_id' => $program->id,
-                'session_date' => $request->session_date,
-                'start_time' => $request->start_time,
-                'end_time' => $request->end_time,
-                'type' => 'exceptional',
-            ])
-            ->log("تم إنشاء حصة استثنائية: {$request->session_date}");
+        (new CreateSessionAction)->execute($program, $request->session_date, $request->start_time, $request->end_time, Auth::user());
 
         return redirect()
             ->back()
@@ -249,33 +233,7 @@ class ProgramSessionController extends Controller
             'end_time' => 'nullable|date_format:H:i',
         ]);
 
-        $oldData = [
-            'session_date' => $session->session_date?->format('Y-m-d'),
-            'start_time' => $session->start_time,
-            'end_time' => $session->end_time,
-        ];
-
-        $session->update([
-            'session_date' => $request->session_date,
-            'start_time' => $request->start_time,
-            'end_time' => $request->end_time,
-        ]);
-
-        // Log session update
-        activity('program_session')
-            ->performedOn($session)
-            ->causedBy(Auth::user())
-            ->event('updated')
-            ->withProperties([
-                'program_id' => $session->program_id,
-                'old' => $oldData,
-                'new' => [
-                    'session_date' => $request->session_date,
-                    'start_time' => $request->start_time,
-                    'end_time' => $request->end_time,
-                ],
-            ])
-            ->log("تم تحديث الحصة: {$request->session_date}");
+        (new UpdateSessionAction)->execute($session, $request->session_date, $request->start_time, $request->end_time, Auth::user());
 
         return redirect()
             ->back()
@@ -289,18 +247,7 @@ class ProgramSessionController extends Controller
     {
         $this->authorizeSessionAccess($session);
 
-        $session->update(['status' => 'canceled']);
-
-        // Log session cancellation
-        activity('program_session')
-            ->performedOn($session)
-            ->causedBy(Auth::user())
-            ->event('cancelled')
-            ->withProperties([
-                'program_id' => $session->program_id,
-                'session_date' => $session->session_date?->format('Y-m-d'),
-            ])
-            ->log("تم إلغاء الحصة: {$session->session_date?->format('Y-m-d')}");
+        (new CancelSessionAction)->execute($session, Auth::user());
 
         return redirect()
             ->back()
@@ -318,62 +265,17 @@ class ProgramSessionController extends Controller
             'is_optional' => 'required|boolean',
         ]);
 
-        $wasOptional = $session->is_optional;
-        $isNowOptional = $validated['is_optional'];
-
-        // If the optional status actually changed, adjust credits for existing attendance
-        if ($wasOptional !== $isNowOptional) {
-            $this->adjustCreditsForOptionalChange($session, $isNowOptional);
-        }
-
-        $session->update(['is_optional' => $isNowOptional]);
-
-        activity('program_session')
-            ->performedOn($session)
-            ->causedBy(Auth::user())
-            ->event('optional_toggled')
-            ->withProperties([
-                'is_optional' => $isNowOptional,
-                'session_date' => $session->session_date?->format('Y-m-d'),
-            ])
-            ->log($isNowOptional
-                ? 'تم تحديد الحصة كاختيارية'
-                : 'تم إلغاء تحديد الحصة كاختيارية');
+        (new SetSessionOptionalAction)->execute($session, (bool) $validated['is_optional'], Auth::user());
 
         return redirect()->back();
     }
 
     /**
-     * Adjust credits for students when session optional status changes
-     * All statuses except 'excused' deduct credits
+     * Adjust credits for students when session optional status changes.
      */
     private function adjustCreditsForOptionalChange(ProgramSession $session, bool $isNowOptional): void
     {
-        // Statuses that deduct credits (all except 'excused' which is absent excused)
-        $creditDeductingStatuses = ['present', 'absent', 'late_excused', 'kicked'];
-
-        // Get all attendance records that would deduct credits
-        $deductingAttendances = $session->attendances()
-            ->whereIn('status', $creditDeductingStatuses)
-            ->with('student')
-            ->get();
-
-        foreach ($deductingAttendances as $attendance) {
-            $student = $attendance->student;
-
-            // Skip students with infinite sessions
-            if ($student->hasInfiniteSessions()) {
-                continue;
-            }
-
-            if ($isNowOptional) {
-                // Changed from required to optional: refund the credit
-                $student->addCredit(1);
-            } else {
-                // Changed from optional to required: deduct the credit
-                $student->deductCredit(1);
-            }
-        }
+        (new SetSessionOptionalAction)->adjustCredits($session, $isNowOptional);
     }
 
     /**

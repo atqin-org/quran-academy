@@ -5,6 +5,7 @@ import type { ApiSessionStudent } from '@/api/types';
 import { describeMemorization, describeRepetitions } from '@/components/attendance/attendance-controls';
 import { useSessionSheet } from '@/components/attendance/use-session-sheet';
 import { DetailHeader, Screen, ScreenFooter } from '@/components/screen';
+import { SessionMenu } from '@/components/sessions/session-menu';
 import { CountTiles } from '@/components/stat-tiles';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -70,6 +71,12 @@ export default function SessionRecordScreen() {
             subtitle={[`${weekday(session.session_date)} ${slashDate(session.session_date)}`, timeRange(session), session.program?.name]
               .filter(Boolean)
               .join(' · ')}
+            trailing={
+              <SessionMenu
+                session={session}
+                onCanceled={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+              />
+            }
           />
         }
         onRefresh={sheetData.reload}

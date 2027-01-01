@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Actions\Student\ArchiveStudentAction;
 use App\Actions\Student\CreateStudentAction;
+use App\Actions\Student\RestoreStudentAction;
 use App\Actions\Student\UpdateStudentAction;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\ListStudentsRequest;
@@ -26,8 +28,8 @@ class StudentController extends Controller
     /**
      * List students.
      *
-     * Active (not archived) students the user can access, paginated, with memorization, repetition and
-     * attendance percentages and their latest memorization rating.
+     * Active students the user can access, or the archived ones with `archived=1`, paginated, with memorization,
+     * repetition and attendance percentages and their latest memorization rating.
      *
      * Sorting by a percentage defaults to highest first. Students with no recorded attendance sort last when
      * sorting by attendance (descending). Ties are broken by id, so pages are stable.
@@ -37,7 +39,9 @@ class StudentController extends Controller
         $sort = $request->validated('sort', 'name');
         $direction = $request->validated('direction', $sort === 'name' ? 'asc' : 'desc');
 
-        $query = $request->user()->constrainQuery(self::progressQuery(Student::query()))
+        $students = $request->boolean('archived') ? Student::onlyTrashed() : Student::query();
+
+        $query = $request->user()->constrainQuery(self::progressQuery($students))
             ->when($request->validated('search'), fn (Builder $query, string $search) => $query->searchName($search))
             ->when($request->validated('club_id'), fn (Builder $query, int|string $id) => $query->where('club_id', $id))
             ->when($request->validated('category_id'), fn (Builder $query, int|string $id) => $query->where('category_id', $id))
@@ -111,6 +115,42 @@ class StudentController extends Controller
             'picture' => $student->picture,
             'file' => $student->file,
         ]);
+
+        return $this->detail($student);
+    }
+
+    /**
+     * Archive a student.
+     *
+     * Moves the student to the archive: they leave the lists and the session rosters, and everything recorded
+     * for them is kept. Anyone with access to the student's club and category may do it.
+     */
+    #[PathParameter('student', 'Student id.', example: 1)]
+    public function destroy(Request $request, Student $student, ArchiveStudentAction $archiveStudent): StudentDetailResource
+    {
+        abort_unless(
+            $request->user()->canAccess($student->club_id, $student->category_id),
+            403,
+            'غير مصرح لك بالوصول إلى هذا الطالب'
+        );
+
+        $archiveStudent->execute($student, $request->user());
+
+        return $this->detail($student);
+    }
+
+    /**
+     * Restore an archived student.
+     *
+     * Admins only. A student who is not archived answers 404.
+     */
+    #[PathParameter('student', 'Student id.', example: 1)]
+    public function restore(Request $request, Student $student, RestoreStudentAction $restoreStudent): StudentDetailResource
+    {
+        abort_unless($request->user()->isAdmin(), 403, 'استعادة الطلاب من الأرشيف متاحة للمدير فقط');
+        abort_unless($student->trashed(), 404);
+
+        $restoreStudent->execute($student, $request->user());
 
         return $this->detail($student);
     }

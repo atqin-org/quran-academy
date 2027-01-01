@@ -3,11 +3,46 @@
 namespace App\Actions\Program;
 
 use App\Models\Program;
+use App\Models\User;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
 class CreateProgramAction
 {
+    /**
+     * Create the program with its sessions and log it.
+     *
+     * With `$customSessions` exactly those sessions are created; without, sessions are generated from the days
+     * of the week between the start and end dates.
+     *
+     * @param  array<string, mixed>  $data
+     * @param  array<int, array{date: string, start_time?: ?string, end_time?: ?string}>  $customSessions
+     *
+     * @throws ValidationException
+     */
+    public function executeWithSessions(array $data, array $customSessions, User $actor): Program
+    {
+        $program = $this->execute($data);
+
+        if ($customSessions !== []) {
+            (new GenerateProgramSessionsAction)->executeWithCustomSessions($program, $customSessions);
+        } else {
+            (new GenerateProgramSessionsAction)->execute($program);
+        }
+
+        activity('program')
+            ->performedOn($program)
+            ->causedBy($actor)
+            ->event('created')
+            ->withProperties([
+                'program_name' => $program->name,
+                'sessions_count' => $program->sessions()->count(),
+            ])
+            ->log("تم إنشاء البرنامج: {$program->name}");
+
+        return $program;
+    }
+
     public function execute(array $data): Program
     {
         // تحقق من صحة البيانات

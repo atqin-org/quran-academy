@@ -9,7 +9,7 @@ import { PagedList } from '@/components/paged-list';
 import { Screen, TabHeader } from '@/components/screen';
 import { StudentRow } from '@/components/students/student-row';
 import { Button } from '@/components/ui/button';
-import { Chip, ChipRow } from '@/components/ui/chip';
+import { Chip, ChipRow, Segmented } from '@/components/ui/chip';
 import { SearchField } from '@/components/ui/input';
 import { SkeletonList } from '@/components/ui/skeleton';
 import { LoadError, StateView } from '@/components/ui/state-view';
@@ -35,15 +35,18 @@ export default function StudentsScreen() {
   const { account, api } = useAuth();
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<StudentSort>('name');
+  const [view, setView] = useState<'active' | 'archived'>('active');
   const search = useDebounced(query.trim());
+  const archived = view === 'archived';
 
   const pages = usePages<ApiStudent, Paginated<ApiStudent>>(
-    account && api ? cacheKey.students(account.id, `${sort}|${search}`) : null,
-    (page) => api!.students({ search, sort, page, per_page: 30 }),
+    account && api ? cacheKey.students(account.id, `${archived ? 'archived|' : ''}${sort}|${search}`) : null,
+    (page) => api!.students({ search, sort, page, per_page: 30, archived }),
   );
   if (!account) return null;
 
   const manages = managesStudents(account.user.role);
+  const adds = manages && !archived;
   const total = pages.first.data?.meta.total;
 
   return (
@@ -53,13 +56,15 @@ export default function StudentsScreen() {
         header={
           <TabHeader
             title="الطلاب"
-            subtitle={[clubLabel(account), total !== undefined && studentsCount(total)].filter(Boolean).join(' · ')}
+            subtitle={[clubLabel(account), total !== undefined && `${studentsCount(total)}${archived ? ' في الأرشيف' : ''}`]
+              .filter(Boolean)
+              .join(' · ')}
           />
         }>
         <PagedList
           pages={pages}
           columns={tablet ? 2 : 1}
-          bottomSpace={manages ? 88 : 32}
+          bottomSpace={adds ? 88 : 32}
           renderItem={(student) => (
             <StudentRow
               student={student}
@@ -70,6 +75,15 @@ export default function StudentsScreen() {
           header={
             <>
               <SearchField value={query} onChangeText={setQuery} placeholder="ابحث باسم الطالب" testID="students-search" />
+              <Segmented
+                options={[
+                  { value: 'active', label: 'الطلاب' },
+                  { value: 'archived', label: 'الأرشيف' },
+                ]}
+                value={view}
+                onChange={setView}
+                testID="students-view"
+              />
               <ChipRow>
                 {SORTS.map((item) => (
                   <Chip
@@ -96,13 +110,15 @@ export default function StudentsScreen() {
                 action="مسح البحث"
                 onAction={() => setQuery('')}
               />
+            ) : archived ? (
+              <StateView icon="users" title="الأرشيف فارغ" text="يظهر هنا الطلاب الذين أُرشفوا من ملفاتهم." testID="archive-empty" />
             ) : (
               <StateView icon="users" title="لا يوجد طلاب بعد" text="يظهر هنا طلاب أقسامك عند تسجيلهم." />
             )
           }
         />
       </Screen>
-      {manages ? (
+      {adds ? (
         <Button
           label="طالب جديد"
           icon="userPlus"

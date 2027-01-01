@@ -2,9 +2,8 @@
 
 namespace Database\Seeders;
 
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
-use Illuminate\Database\Seeder;
 use App\Models\Category;
+use Illuminate\Database\Seeder;
 
 class CategorySeeder extends Seeder
 {
@@ -25,11 +24,6 @@ class CategorySeeder extends Seeder
             ],
             [
                 'name' => 'أقل من 10 سنوات',
-                'gender' => 'male',
-            ],
-            [
-                'name' => 'أقل من 10 سنوات',
-                'gender' => 'female',
             ],
             [
                 'name' => 'أكبر من 10 سنوات',
