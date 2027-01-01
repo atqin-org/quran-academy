@@ -3,19 +3,18 @@
     "tagFormat": "v${version}",
     "plugins": [
         [
-            "@semantic-release/commit-analyzer",
+            "./.github/release/by-path.mjs",
             {
+                "paths": { "exclude": ["mobile/"] },
                 "preset": "angular",
                 "releaseRules": [
                     { "breaking": true, "release": "patch" },
                     { "type": "feat", "release": "patch" },
                     { "type": "fix", "release": "patch" },
-                    { "type": "perf", "release": "patch" },
-                    { "scope": "mobile", "release": false }
+                    { "type": "perf", "release": "patch" }
                 ]
             }
         ],
-        "@semantic-release/release-notes-generator",
         [
             "@semantic-release/changelog",
             { "changelogFile": "CHANGELOG.md" }

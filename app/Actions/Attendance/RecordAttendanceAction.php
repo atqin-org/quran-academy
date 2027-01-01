@@ -18,7 +18,7 @@ class RecordAttendanceAction
     /**
      * Statuses that should deduct credits (all except 'excused' which is absent excused)
      */
-    private const CREDIT_DEDUCTING_STATUSES = ['present', 'absent', 'late_excused', 'kicked'];
+    private const CREDIT_DEDUCTING_STATUSES = Attendance::CREDIT_USING_STATUSES;
 
     /**
      * Statuses for which memorization (حفظ) can be recorded and advances the student's envelope.
