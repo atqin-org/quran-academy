@@ -120,6 +120,25 @@ it('restores a sqlite backup by putting its database file back', function () {
     expect(firstStudentIn($live))->toBe('إلياس');
 });
 
+it('accepts the download link of a backup, whatever its kind', function (string $filename) {
+    DatabaseBackup::create(['user_id' => $this->admin->id, 'path' => $filename, 'size' => 10, 'type' => 'manual', 'is_scheduled' => false]);
+
+    // The route and the controller are reached: the answer is about the file, which is not on disk here.
+    $this->actingAs($this->admin)
+        ->getJson('/backup/download/'.$filename)
+        ->assertNotFound()
+        ->assertJson(['success' => false, 'message' => 'ملف النسخة الاحتياطية غير موجود']);
+})->with([
+    'manual' => '1999-01-01-00-00-00-manual.zip',
+    'scheduled' => '1999-01-01-00-00-00-scheduled.zip',
+    'older, without a kind' => '1999-01-01-00-00-00.zip',
+]);
+
+it('refuses a download link that is not a backup name', function () {
+    $this->actingAs($this->admin)->get('/backup/download/..%2F..%2F.env')->assertNotFound();
+    $this->actingAs($this->admin)->get('/backup/download/1999-01-01-00-00-00-other.zip')->assertNotFound();
+});
+
 it('index returns backups ordered by created_at desc', function () {
     $older = DatabaseBackup::create([
         'user_id' => $this->admin->id,
