@@ -1,3 +1,10 @@
+## [0.1.21](https://github.com/atqin-org/quran-academy/compare/v0.1.20...v0.1.21) (2027-01-01)
+
+
+### Features
+
+* limit staff to chosen groups of a class ([d98c40f](https://github.com/atqin-org/quran-academy/commit/d98c40fca49cb70789fe9eb2997f0a355d6de46d))
+
 ## [0.1.20](https://github.com/atqin-org/quran-academy/compare/v0.1.19...v0.1.20) (2027-01-01)
 
 
