@@ -6,7 +6,7 @@ import { Button } from "@/Components/ui/button";
 import { Checkbox } from "@/Components/ui/checkbox";
 import { NotificationPreferenceRow } from "@/types";
 
-type Channel = "in_app" | "email";
+type Channel = "in_app" | "email" | "push";
 
 export default function UpdateNotificationPreferencesForm({
     preferences,
@@ -14,7 +14,7 @@ export default function UpdateNotificationPreferencesForm({
     preferences: NotificationPreferenceRow[];
 }) {
     const { data, setData, put, processing } = useForm({
-        preferences: preferences.map(({ type, in_app, email }) => ({ type, in_app, email })),
+        preferences: preferences.map(({ type, in_app, email, push }) => ({ type, in_app, email, push })),
     });
 
     const update = (index: number, channel: Channel, value: boolean) =>
@@ -84,9 +84,10 @@ export default function UpdateNotificationPreferencesForm({
                                     </td>
                                     <td className="text-center">
                                         <Checkbox
-                                            aria-label={`${preference.label}: إشعار على الجوال (قريبًا)`}
-                                            checked={false}
-                                            disabled
+                                            aria-label={`${preference.label}: إشعار على الجوال`}
+                                            checked={preference.allow_push && row.push}
+                                            disabled={!preference.allow_push}
+                                            onCheckedChange={(checked) => update(index, "push", checked === true)}
                                         />
                                     </td>
                                 </tr>
@@ -94,7 +95,9 @@ export default function UpdateNotificationPreferencesForm({
                         })}
                     </tbody>
                 </table>
-                <p className="text-body-xs text-fg-muted">إشعارات الجوال الفورية قريبًا.</p>
+                <p className="text-body-xs text-fg-muted">
+                    إشعارات الجوال تصل إلى تطبيق أثر على كل هاتف سجّلت الدخول فيه وسمحت له بالإشعارات.
+                </p>
                 <Button type="submit" disabled={processing} className="w-fit">
                     {processing && <Loader2 className="h-4 w-4 animate-spin" />}
                     حفظ

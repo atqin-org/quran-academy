@@ -27,3 +27,12 @@ yarn.lock
 
 .agents
 .playwright-mcp
+
+# Signing keys and service credentials: never in the repository, which is public.
+*.jks
+*.keystore
+*.p12
+*.p8
+*service-account*.json
+*firebase-adminsdk*.json
+google-services.json

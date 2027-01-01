@@ -19,6 +19,7 @@ class DevicePushToken extends Model
         'token',
         'platform',
         'device_name',
+        'client_ref',
         'last_used_at',
     ];
 

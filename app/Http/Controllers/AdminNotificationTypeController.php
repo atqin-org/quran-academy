@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\NotificationSetting;
 use App\Models\NotificationTypeSetting;
 use App\Notifications\Registry;
 use Illuminate\Http\RedirectResponse;
@@ -31,6 +32,7 @@ class AdminNotificationTypeController extends Controller
 
         return Inertia::render('Dashboard/System/NotificationTypes', [
             'types' => $rows,
+            'pushDetail' => NotificationSetting::pushShowsDetail(),
         ]);
     }
 
@@ -40,7 +42,12 @@ class AdminNotificationTypeController extends Controller
             'types' => 'required|array',
             'types.*.type' => ['required', 'string', Rule::in(Registry::types())],
             'types.*.dismissable' => 'required|boolean',
+            'push_detail' => 'sometimes|boolean',
         ]);
+
+        if (array_key_exists('push_detail', $validated)) {
+            NotificationSetting::set(NotificationSetting::PUSH_DETAIL, (bool) $validated['push_detail']);
+        }
 
         foreach ($validated['types'] as $row) {
             NotificationTypeSetting::updateOrCreate(

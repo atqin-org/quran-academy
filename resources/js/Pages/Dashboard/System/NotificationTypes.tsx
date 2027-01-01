@@ -2,6 +2,7 @@ import { FormEvent } from "react";
 import { Head, useForm } from "@inertiajs/react";
 import { Loader2 } from "lucide-react";
 import PageHeader from "@/Components/shared/PageHeader";
+import SectionCard from "@/Components/shared/SectionCard";
 import { Button } from "@/Components/ui/button";
 import { Switch } from "@/Components/ui/switch";
 import DashboardLayout from "@/Layouts/DashboardLayout";
@@ -16,10 +17,15 @@ interface NotificationTypeRow {
     dismissable: boolean;
 }
 
-export default function NotificationTypes({ auth, types }: PageProps<{ types: NotificationTypeRow[] }>) {
+export default function NotificationTypes({
+    auth,
+    types,
+    pushDetail,
+}: PageProps<{ types: NotificationTypeRow[]; pushDetail: boolean }>) {
     useFlashToast();
     const { data, setData, put, processing } = useForm({
         types: types.map(({ type, dismissable }) => ({ type, dismissable })),
+        push_detail: pushDetail,
     });
 
     const toggle = (index: number, dismissable: boolean) =>
@@ -46,8 +52,8 @@ export default function NotificationTypes({ auth, types }: PageProps<{ types: No
                     </Button>
                 }
             />
-            <form id="types-form" onSubmit={submit}>
-                <ul className="max-w-3xl divide-y rounded-xl border">
+            <form id="types-form" onSubmit={submit} className="flex max-w-3xl flex-col gap-6">
+                <ul className="divide-y rounded-xl border">
                     {types.map((type, index) => {
                         const { dismissable } = data.types[index];
                         return (
@@ -76,6 +82,27 @@ export default function NotificationTypes({ auth, types }: PageProps<{ types: No
                         );
                     })}
                 </ul>
+
+                <SectionCard
+                    title="إشعارات الهاتف"
+                    description="تمرّ إشعارات التطبيق عبر خوادم خارجية قبل وصولها إلى الهاتف."
+                >
+                    <label htmlFor="push-detail" className="flex cursor-pointer items-center justify-between gap-6">
+                        <span>
+                            <span className="block text-sm font-semibold">إظهار التفاصيل في إشعارات الهاتف</span>
+                            <span className="block text-body-sm text-fg-muted">
+                                {data.push_detail
+                                    ? "يظهر في الإشعار اسم الطالب ورصيده واسم البرنامج ووقته."
+                                    : "يظهر في الإشعار نوع التنبيه واسم النادي فقط، والتفاصيل داخل التطبيق."}
+                            </span>
+                        </span>
+                        <Switch
+                            id="push-detail"
+                            checked={data.push_detail}
+                            onCheckedChange={(checked) => setData("push_detail", checked)}
+                        />
+                    </label>
+                </SectionCard>
             </form>
         </DashboardLayout>
     );

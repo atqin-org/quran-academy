@@ -3,7 +3,9 @@
 namespace App\Notifications\Channels;
 
 use App\Models\DevicePushToken;
+use App\Models\NotificationSetting;
 use App\Models\User;
+use App\Notifications\Registry;
 use Illuminate\Notifications\Notification;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -15,6 +17,11 @@ use Throwable;
  * The notification must implement `toExpoPush(object $notifiable): array{title:string, body:string, data?:array<string, mixed>}`.
  * Failures are logged and never thrown, so a push outage cannot break the
  * database / mail channels or abort a notifier pass.
+ *
+ * A push travels through Expo and Google or Apple. Unless the admin turned detail on, its text is only the
+ * kind of alert and the club, and the app reads the rest from this server. Each message also carries, as
+ * `data.account`, what the app called the account when it registered the device, so a phone signed in to
+ * several servers opens the right one.
  */
 class ExpoPushChannel
 {
@@ -23,37 +30,67 @@ class ExpoPushChannel
      */
     private const BATCH_SIZE = 100;
 
+    /**
+     * The Android channel the app creates. Android shows nothing for a channel the device does not have.
+     */
+    private const ANDROID_CHANNEL = 'default';
+
     public function send(object $notifiable, Notification $notification): void
     {
         if (! $notifiable instanceof User || ! method_exists($notification, 'toExpoPush')) {
             return;
         }
 
-        $tokens = $notifiable->pushTokens()->pluck('token')->all();
-        if ($tokens === []) {
+        /** @var array<string, string|null> $accounts Account reference by token. */
+        $accounts = $notifiable->pushTokens()->pluck('client_ref', 'token')->all();
+        if ($accounts === []) {
             return;
         }
 
         $message = $notification->toExpoPush($notifiable);
 
-        foreach (array_chunk($tokens, self::BATCH_SIZE) as $batch) {
+        if (! NotificationSetting::pushShowsDetail()) {
+            $message = $this->withoutDetail($message, $notification);
+        }
+
+        foreach (array_chunk($accounts, self::BATCH_SIZE, true) as $batch) {
             $this->sendBatch($batch, $message, $notifiable->id);
         }
     }
 
     /**
-     * @param  array<int, string>  $tokens
+     * The same push saying only which kind of alert it is and where it comes from.
+     *
+     * @param  array{title:string, body:string, data?:array<string, mixed>}  $message
+     * @return array{title:string, body:string, data?:array<string, mixed>}
+     */
+    private function withoutDetail(array $message, Notification $notification): array
+    {
+        $type = $message['data']['type'] ?? null;
+        $context = property_exists($notification, 'context') && is_array($notification->context) ? $notification->context : [];
+
+        $message['title'] = (is_string($type) ? Registry::get($type)['label'] ?? null : null) ?? 'تنبيه جديد';
+        $message['body'] = (string) ($context['club_name'] ?? config('app.name'));
+
+        return $message;
+    }
+
+    /**
+     * @param  array<string, string|null>  $accounts  Account reference by token
      * @param  array{title:string, body:string, data?:array<string, mixed>}  $message
      */
-    private function sendBatch(array $tokens, array $message, int $userId): void
+    private function sendBatch(array $accounts, array $message, int $userId): void
     {
+        $tokens = array_map('strval', array_keys($accounts));
+
         $payload = array_map(fn (string $token): array => [
             'to' => $token,
             'title' => $message['title'],
             'body' => $message['body'],
-            'data' => (object) ($message['data'] ?? []),
+            'data' => (object) (($message['data'] ?? []) + array_filter(['account' => $accounts[$token]])),
             'sound' => 'default',
             'priority' => 'high',
+            'channelId' => self::ANDROID_CHANNEL,
         ], $tokens);
 
         try {

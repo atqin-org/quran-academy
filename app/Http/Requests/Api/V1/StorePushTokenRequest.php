@@ -27,6 +27,13 @@ class StorePushTokenRequest extends FormRequest
             'platform' => ['nullable', 'in:ios,android'],
             /** @example Pixel 8 */
             'device_name' => ['nullable', 'string', 'max:255'],
+            /**
+             * The app's own name for this account. It comes back as `data.account` in every push to this device,
+             * so an app signed in to several servers knows which account a push is for.
+             *
+             * @example https://club.example.org#12
+             */
+            'client_ref' => ['nullable', 'string', 'max:255'],
         ];
     }
 
@@ -40,6 +47,7 @@ class StorePushTokenRequest extends FormRequest
             'token.regex' => 'رمز الإشعارات غير صالح',
             'platform.in' => 'نظام التشغيل غير صالح',
             'device_name.max' => 'اسم الجهاز طويل جدًا',
+            'client_ref.max' => 'مرجع الحساب طويل جدًا',
         ];
     }
 }

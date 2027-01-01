@@ -186,11 +186,13 @@ The web and the API call the same actions (`app/Actions/Student`, `app/Actions/P
 
 Checked on the Android emulator with the release build, against a copy of the database: the whole flow above as a teacher. Restore was checked as an admin in the browser build.
 
+**Push notifications (2027-01-01, API version 4).** The app registers the phone with every signed-in account and opens the right account and screen when a push is tapped. Expo's push service is the relay: each club's server sends to it with the device's token only, so a club needs no Firebase setup. A push says only the kind of alert and the club unless the club's admin turns detail on (أنواع التنبيهات). The build needs the publisher's Expo project id in `mobile/app.json` and `mobile/google-services.json` (git-ignored); without them the app runs with push off. Tested on the Android emulator with real pushes sent by two local servers: generic and detailed text, a tap with the app open, in the background and closed, a push for the account not in use, and no more pushes after signing out. The app's settings list every alert with the same three choices as the website (التطبيق، البريد، الجوال).
+
 Still on the web only: filtering and exporting the students list, student documents, permanent delete and merge, the student activity log and progress chart, managing groups, the full statistics dashboard, editing the profile and picture, deleting a notification, email notification choices, and the admin pages (clubs, staff, logs, backups, notification types, invitations).
 
 ## 5. Checks for every pull request
 
-- Web: `php artisan test` (706 pass today), `npm run build`, `vendor/bin/pint --dirty` when PHP changes, and a look in the browser in light, dark and narrow widths.
+- Web: `php artisan test` (722 pass today), `npm run build`, `vendor/bin/pint --dirty` when PHP changes, and a look in the browser in light, dark and narrow widths.
 - Mobile, from `mobile/`: `npx tsc --noEmit`, `npx expo lint`, Maestro flows against a **copy** of the database.
 - Side by side with the Figma board, then against section 2.1 for any screen listed there.
 

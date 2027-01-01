@@ -17,6 +17,7 @@ class NotificationPreferenceController extends Controller
             'preferences.*.type' => ['required', 'string', Rule::in(Registry::types())],
             'preferences.*.in_app' => 'required|boolean',
             'preferences.*.email' => 'required|boolean',
+            'preferences.*.push' => 'sometimes|boolean',
         ]);
 
         foreach ($validated['preferences'] as $row) {
@@ -25,8 +26,10 @@ class NotificationPreferenceController extends Controller
                 'type' => $row['type'],
             ]);
 
-            // Push is managed from the mobile app; the web form never changes it.
-            if (! $preference->exists) {
+            // Phone notifications are on unless the user turned them off, here or in the mobile app.
+            if (array_key_exists('push', $row)) {
+                $preference->push = (bool) $row['push'];
+            } elseif (! $preference->exists) {
                 $preference->push = true;
             }
 
