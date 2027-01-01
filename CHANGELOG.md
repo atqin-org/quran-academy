@@ -1,3 +1,10 @@
+## [0.1.17](https://github.com/atqin-org/quran-academy/compare/v0.1.16...v0.1.17) (2027-01-01)
+
+
+### Features
+
+* limit preload header size to prevent server errors and add corresponding test ([393d47b](https://github.com/atqin-org/quran-academy/commit/393d47b6c9a712fb8fb2159505032b2543051eac))
+
 ## [0.1.16](https://github.com/atqin-org/quran-academy/compare/v0.1.15...v0.1.16) (2027-01-01)
 
 
