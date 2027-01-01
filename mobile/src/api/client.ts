@@ -50,6 +50,8 @@ const NETWORK_MESSAGE = 'تعذّر الاتصال بالسيرفر. تحقق م
  * added notifications, payments, and creating and editing students. Version 3
  * added the archive and managing programs and sessions: on a version 2 server
  * those actions answer with `OUTDATED_SERVER_MESSAGE` and the rest still works.
+ * Version 4 names the account in each push; from an older server a push opens the
+ * account in use.
  */
 export const MIN_API_VERSION = 2;
 
@@ -265,11 +267,26 @@ export function createApi(baseUrl: string, token: string, onUnauthorized: () => 
     readNotification: (id: string) => data<ApiNotification>(`/notifications/${id}/read`, { method: 'POST' }),
     readAllNotifications: () => data<{ unread_count: number }>('/notifications/read-all', { method: 'POST' }),
 
+    /**
+     * Tell this server where to send pushes for this account. `client_ref` comes back in every
+     * push as `data.account`, so a phone signed in to several servers opens the right one.
+     */
+    registerPush: (body: {
+      token: string;
+      platform: 'android' | 'ios' | null;
+      device_name: string | null;
+      client_ref: string;
+    }) => data<{ token: string }>('/me/push-tokens', { method: 'POST', body }),
+
     notificationPreferences: () => data<ApiNotificationPreference[]>('/me/notification-preferences'),
-    updateNotificationPreference: (type: NotificationType, push: boolean) =>
+    /** Only the choices given change; the server returns the whole, updated list. */
+    updateNotificationPreference: (
+      type: NotificationType,
+      changes: Partial<Record<'in_app' | 'email' | 'push', boolean>>,
+    ) =>
       data<ApiNotificationPreference[]>('/me/notification-preferences', {
         method: 'PUT',
-        body: { preferences: [{ type, push }] },
+        body: { preferences: [{ type, ...changes }] },
       }),
   };
 }

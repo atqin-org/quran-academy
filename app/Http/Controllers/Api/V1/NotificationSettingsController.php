@@ -22,7 +22,11 @@ use Laravel\Sanctum\PersonalAccessToken;
 #[Group('Notifications', <<<'MD'
 Push registration and per-type notification settings. Pushes are sent through the Expo push service.
 
-Every push carries `data.type` (one of the preference `type`s) plus the id the app needs to open the right screen:
+Every push carries `data.type` (one of the preference `type`s) plus the id the app needs to open the right screen,
+and `data.account`: the `client_ref` the app gave when it registered the device. Pushes use the Android channel `default`.
+
+Unless the deployment's admin turned detail on, a push's title is the kind of alert and its body the club's name;
+the app reads the details from the server.
 
 | `data.type` | Extra `data` | Sent when |
 | --- | --- | --- |
@@ -56,6 +60,7 @@ class NotificationSettingsController extends Controller
                 'personal_access_token_id' => $accessToken instanceof PersonalAccessToken && $accessToken->exists ? $accessToken->id : null,
                 'platform' => $request->validated('platform'),
                 'device_name' => $request->validated('device_name'),
+                'client_ref' => $request->validated('client_ref'),
                 'last_used_at' => now(),
             ],
         );

@@ -27,6 +27,20 @@ it('registers a push token linked to the current access token', function () {
         ->and($row->personal_access_token_id)->toBe($accessToken->accessToken->id);
 });
 
+it('keeps the app\'s account reference with the device, and updates it', function () {
+    Sanctum::actingAs(User::factory()->create());
+
+    $this->postJson('/api/v1/me/push-tokens', ['token' => VALID_PUSH_TOKEN, 'client_ref' => 'https://club.example.org#12'])->assertCreated();
+    expect(DevicePushToken::sole()->client_ref)->toBe('https://club.example.org#12');
+
+    $this->postJson('/api/v1/me/push-tokens', ['token' => VALID_PUSH_TOKEN, 'client_ref' => 'https://club.example.org#31'])->assertOk();
+    expect(DevicePushToken::sole()->client_ref)->toBe('https://club.example.org#31');
+
+    $this->postJson('/api/v1/me/push-tokens', ['token' => VALID_PUSH_TOKEN, 'client_ref' => str_repeat('a', 256)])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('client_ref');
+});
+
 it('re-registering a token is idempotent and moves it to the new account', function () {
     $previousOwner = User::factory()->create();
     DevicePushToken::factory()->create(['user_id' => $previousOwner->id, 'token' => VALID_PUSH_TOKEN]);
