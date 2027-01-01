@@ -69,6 +69,12 @@ cd android && ./gradlew assembleRelease
 
 Clubs update their servers at different times, and all of them use the same app. The app therefore works with any server whose `api_version` is at least `MIN_API_VERSION` ([`src/api/client.ts`](src/api/client.ts)): a feature that a server does not have yet shows «السيرفر يحتاج إلى تحديث» for that action, and the rest keeps working. On the server side the API only grows, so an app that was not updated keeps working with a newer server.
 
+## Usage figures
+
+The app includes `expo-insights`. Each time the app is opened from closed, it tells Expo one thing: "an install of this project was opened", with a random number for the install, the app version, `android` or `ios`, and the system version. Nothing about the person, the club or the server is sent. The figures are on expo.dev, in the project's **Insights → App usage** page; there is no command to read them. No code in `src/` is involved: the package reports by itself and reads the project from `extra.eas.projectId` in `app.json`.
+
+When the app goes to a store, this has to be declared in the store's data form as anonymous usage data.
+
 ## Learn more
 
 To learn more about developing your project with Expo, look at the following resources:
