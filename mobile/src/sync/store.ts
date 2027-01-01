@@ -72,6 +72,8 @@ const MAX_CACHE_AGE = 30 * 24 * 60 * 60 * 1000;
 /** Keys of the cached resources, all scoped to one account. */
 export const cacheKey = {
   programs: (accountId: string) => `${accountId}|programs`,
+  program: (accountId: string, programId: number) => `${accountId}|program|${programId}`,
+  subjects: (accountId: string) => `${accountId}|subjects`,
   sessions: (accountId: string, programId: number | null) => `${accountId}|sessions|${programId ?? 'all'}`,
   sheet: (accountId: string, sessionId: number) => `${accountId}|sheet|${sessionId}`,
   ahzab: (accountId: string) => `${accountId}|ahzab`,
@@ -244,6 +246,27 @@ export const syncStore = {
     }
     if (!state.online) update({ online: true });
     void flush();
+  },
+
+  /**
+   * Fetch every list on screen again, after a change made straight on the server (archiving a student,
+   * saving a program, moving a session). Waits for queued changes to go out first.
+   */
+  refresh() {
+    if (state.outbox.length > 0) {
+      stale = true;
+      syncStore.requestFlush();
+      return;
+    }
+    update({ refreshes: state.refreshes + 1 });
+  },
+
+  removeCache(key: string) {
+    if (state.cache[key] === undefined) return;
+    const cache = { ...state.cache };
+    delete cache[key];
+    update({ cache });
+    void kv.remove(CACHE_PREFIX + key);
   },
 
   /** Store what the server returned for a resource. */

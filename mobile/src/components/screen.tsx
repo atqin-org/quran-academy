@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import type { ReactNode } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import { KeyboardAvoidingView, Platform, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -20,10 +20,26 @@ type ScreenProps = {
   scroll?: boolean;
   onRefresh?: () => void;
   refreshing?: boolean;
+  /** To move the content from outside, e.g. on to the next student. */
+  scrollRef?: RefObject<ScrollView | null>;
+  /** Told how far down the content is, as it scrolls. */
+  onScrollOffset?: (offset: number) => void;
 };
 
+/** Space between the blocks of a scrolling screen. */
+export const SCREEN_GAP = 16;
+
 /** Frame of every signed-in screen: header, sync notices, scrolling content and an optional footer. */
-export function Screen({ header, children, footer, scroll = true, onRefresh, refreshing = false }: ScreenProps) {
+export function Screen({
+  header,
+  children,
+  footer,
+  scroll = true,
+  onRefresh,
+  refreshing = false,
+  scrollRef,
+  onScrollOffset,
+}: ScreenProps) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   return (
@@ -32,6 +48,9 @@ export function Screen({ header, children, footer, scroll = true, onRefresh, ref
       <KeyboardAvoidingView behavior="padding" enabled={Platform.OS === 'ios'} style={styles.fill}>
         {scroll ? (
           <ScrollView
+            ref={scrollRef}
+            onScroll={onScrollOffset ? (event) => onScrollOffset(event.nativeEvent.contentOffset.y) : undefined}
+            scrollEventThrottle={16}
             style={styles.fill}
             contentContainerStyle={[styles.content, { paddingBottom: footer ? 24 : insets.bottom + 32 }]}
             keyboardShouldPersistTaps="handled"
@@ -63,8 +82,15 @@ export function ScreenFooter({ children }: { children: ReactNode }) {
   );
 }
 
+type TabHeaderProps = {
+  title: string;
+  subtitle?: string;
+  /** A shortcut that belongs to this tab, drawn before the account. */
+  action?: ReactNode;
+};
+
 /** Header of a tab: title at the start, account and notifications at the end. */
-export function TabHeader({ title, subtitle }: { title: string; subtitle?: string }) {
+export function TabHeader({ title, subtitle, action }: TabHeaderProps) {
   const insets = useSafeAreaInsets();
   const tablet = useIsTablet();
   const theme = useTheme();
@@ -80,6 +106,7 @@ export function TabHeader({ title, subtitle }: { title: string; subtitle?: strin
           </Txt>
         ) : null}
       </View>
+      {action}
       {tablet ? null : <AccountChip />}
       <NotificationBell />
     </View>
@@ -132,7 +159,7 @@ const styles = StyleSheet.create({
   content: {
     padding: 16,
     paddingTop: 8,
-    gap: 16,
+    gap: SCREEN_GAP,
   },
   header: {
     flexDirection: 'row',

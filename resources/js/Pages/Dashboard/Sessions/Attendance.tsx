@@ -79,6 +79,33 @@ const savedDraft = (student: Student): Draft => ({
 /** Memorization and repetition can be recorded for these. */
 const canRecord = (status: AttendanceStatus | null) => status === "present" || status === "late_excused";
 
+/** Remembered in this browser, like the sidebar's state. Off until the user turns it on. */
+const AUTO_SCROLL_KEY = "attendance-auto-scroll";
+
+/**
+ * Moves the list up by one student, so the next one arrives where the marked one was.
+ * Runs after the row has been drawn again, since marking can change its height.
+ */
+function scrollPastRow(studentId: number) {
+    requestAnimationFrame(() => {
+        const row = document.querySelector<HTMLElement>(`[data-student-row="${studentId}"]`);
+        const next = row?.nextElementSibling;
+        if (!row || !next) {
+            return;
+        }
+
+        let panel: HTMLElement | null = row.parentElement;
+        while (panel && !(/(auto|scroll)/.test(getComputedStyle(panel).overflowY) && panel.scrollHeight > panel.clientHeight)) {
+            panel = panel.parentElement;
+        }
+
+        (panel ?? window).scrollBy({
+            top: next.getBoundingClientRect().top - row.getBoundingClientRect().top,
+            behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+        });
+    });
+}
+
 export default function Attendance({
     auth,
     session,
@@ -96,6 +123,14 @@ export default function Attendance({
     const [recording, setRecording] = useState<{ studentId: number; tab: RecordTab } | null>(null);
     const [progressId, setProgressId] = useState<number | null>(null);
     const [leavingTo, setLeavingTo] = useState<string | null>(null);
+    const [autoScroll, setAutoScroll] = useState(
+        () => typeof window !== "undefined" && localStorage.getItem(AUTO_SCROLL_KEY) === "true"
+    );
+
+    const toggleAutoScroll = (enabled: boolean) => {
+        localStorage.setItem(AUTO_SCROLL_KEY, String(enabled));
+        setAutoScroll(enabled);
+    };
 
     // Fresh props arrive after every save; the local copy must follow them.
     useEffect(() => setStudents(initialStudents), [initialStudents]);
@@ -152,6 +187,10 @@ export default function Attendance({
     /** A second click on the chosen status unpicks it, unless recitation already depends on it. */
     const changeStatus = (student: Student, status: AttendanceStatus | null) => {
         if (status !== null) {
+            // Correcting a student who was already marked does not move the list.
+            if (autoScroll && draftOf(student).status === null) {
+                scrollPastRow(student.id);
+            }
             change(student, { status });
             return;
         }
@@ -283,6 +322,13 @@ export default function Attendance({
                     </span>
                     <Switch checked={isOptional} onCheckedChange={toggleOptional} />
                 </label>
+                <label className="flex cursor-pointer items-center gap-4">
+                    <span>
+                        <span className="block text-sm font-semibold">تمرير تلقائي</span>
+                        <span className="block text-body-xs text-fg-muted">ينتقل إلى الطالب التالي بعد تسجيل الحالة</span>
+                    </span>
+                    <Switch checked={autoScroll} onCheckedChange={toggleAutoScroll} />
+                </label>
             </section>
 
             {hasChanges && (
@@ -324,7 +370,7 @@ export default function Attendance({
                                 const draft = draftOf(student);
                                 const name = `${student.first_name} ${student.last_name}`;
                                 return (
-                                    <TableRow key={student.id}>
+                                    <TableRow key={student.id} data-student-row={student.id}>
                                         <TableCell>
                                             <button
                                                 type="button"

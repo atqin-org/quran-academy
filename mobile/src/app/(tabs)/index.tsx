@@ -6,6 +6,7 @@ import type { ApiSession } from '@/api/types';
 import { Screen, TabHeader } from '@/components/screen';
 import { SessionHero, SessionRow } from '@/components/sessions/session-cards';
 import { useSessionFeed } from '@/components/sessions/use-session-feed';
+import { Button } from '@/components/ui/button';
 import { Chip, ChipRow } from '@/components/ui/chip';
 import { SectionTitle } from '@/components/ui/card';
 import { SkeletonList } from '@/components/ui/skeleton';
@@ -91,7 +92,22 @@ export default function SessionsScreen() {
 
   return (
     <Screen
-      header={<TabHeader title="الحصص" subtitle={longDay(now)} />}
+      header={
+        <TabHeader
+          title="الحصص"
+          subtitle={longDay(now)}
+          action={
+            <Button
+              label="البرامج"
+              icon="calendarDays"
+              variant="outline"
+              size="sm"
+              onPress={() => router.push('/programs')}
+              testID="open-programs"
+            />
+          }
+        />
+      }
       onRefresh={feed.reload}
       refreshing={feed.loading && feed.data !== null}>
       <ChipRow>
@@ -138,7 +154,7 @@ export default function SessionsScreen() {
               text={
                 next
                   ? `الحصة القادمة ${dayLabel(next.session_date, now)} ${slashDate(next.session_date)}${next.start_time ? ` على الساعة ${next.start_time}` : ''}.`
-                  : 'ستظهر حصصك هنا عند برمجتها من الموقع.'
+                  : 'ستظهر حصصك هنا عند إنشاء برنامج من زر «البرامج».'
               }
               testID="no-sessions-today"
             />

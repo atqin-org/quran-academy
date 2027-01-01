@@ -20,8 +20,10 @@ import type {
   MemorizationInput,
   NotificationType,
   Paginated,
+  ProgramInput,
   RepetitionSectionInput,
   ServerInfo,
+  SessionInput,
   StudentInput,
 } from './types';
 
@@ -45,7 +47,9 @@ const NETWORK_MESSAGE = 'تعذّر الاتصال بالسيرفر. تحقق م
 
 /**
  * The lowest `api_version` (from `GET /server`) this app works with. Version 2
- * added notifications, payments, and creating and editing students.
+ * added notifications, payments, and creating and editing students. Version 3
+ * added the archive and managing programs and sessions: on a version 2 server
+ * those actions answer with `OUTDATED_SERVER_MESSAGE` and the rest still works.
  */
 export const MIN_API_VERSION = 2;
 
@@ -158,7 +162,14 @@ type SessionsQuery = {
 
 export type StudentSort = 'name' | 'memorization' | 'attendance';
 
-type StudentsQuery = { search?: string; sort?: StudentSort; page?: number; per_page?: number };
+type StudentsQuery = {
+  search?: string;
+  sort?: StudentSort;
+  page?: number;
+  per_page?: number;
+  /** The archive instead of the active students. */
+  archived?: boolean;
+};
 
 type BalancesQuery = { search?: string; balance?: BalanceFilter; page?: number; per_page?: number };
 
@@ -179,10 +190,26 @@ export function createApi(baseUrl: string, token: string, onUnauthorized: () => 
     logout: () => call<{ message: string }>('/auth/logout', { method: 'POST' }),
     me: () => data<ApiUser>('/me'),
     programs: () => data<ApiProgram[]>('/programs'),
+    program: (programId: number) => data<ApiProgram>(`/programs/${programId}`),
+    createProgram: (body: ProgramInput) => data<ApiProgram>('/programs', { method: 'POST', body }),
+    updateProgram: (programId: number, body: ProgramInput) =>
+      data<ApiProgram>(`/programs/${programId}`, { method: 'PUT', body }),
+    /** Permanent: the program's sessions and their records go with it. */
+    deleteProgram: (programId: number) => call<{ message: string }>(`/programs/${programId}`, { method: 'DELETE' }),
+    subjects: () => data<{ id: number; name: string }[]>('/subjects'),
     ahzab: () => data<ApiHizb[]>('/quran/ahzab'),
 
     sessions: (query: SessionsQuery) => call<Paginated<ApiSession>>('/sessions', { query }),
     sessionSheet: (sessionId: number) => data<ApiSessionSheet>(`/sessions/${sessionId}`),
+    /** An extra session outside the program's weekly days. */
+    addSession: (programId: number, body: SessionInput) =>
+      data<ApiSession>(`/programs/${programId}/sessions`, { method: 'POST', body }),
+    updateSession: (sessionId: number, body: SessionInput) =>
+      data<ApiSession>(`/sessions/${sessionId}`, { method: 'PUT', body }),
+    cancelSession: (sessionId: number) => data<ApiSession>(`/sessions/${sessionId}/cancel`, { method: 'POST' }),
+    /** Optional sessions use no credit; the server refunds or deducts what was already recorded. */
+    setSessionOptional: (sessionId: number, optional: boolean) =>
+      data<ApiSession>(`/sessions/${sessionId}/optional`, { method: 'PUT', body: { is_optional: optional } }),
 
     setStatus: (sessionId: number, studentId: number, status: AttendanceStatus, reason: string | null) =>
       data<ApiSessionStudent>(`/sessions/${sessionId}/attendances/${studentId}`, {
@@ -211,7 +238,12 @@ export function createApi(baseUrl: string, token: string, onUnauthorized: () => 
       }),
 
     student: (studentId: number) => data<ApiStudentDetail>(`/students/${studentId}`),
-    students: (query: StudentsQuery) => call<Paginated<ApiStudent>>('/students', { query }),
+    students: ({ archived, ...query }: StudentsQuery) =>
+      call<Paginated<ApiStudent>>('/students', { query: { ...query, archived: archived ? 1 : undefined } }),
+    archiveStudent: (studentId: number) => data<ApiStudentDetail>(`/students/${studentId}`, { method: 'DELETE' }),
+    /** Admins only. */
+    restoreStudent: (studentId: number) =>
+      data<ApiStudentDetail>(`/students/${studentId}/restore`, { method: 'POST' }),
     createStudent: (body: StudentInput) => data<ApiStudentDetail>('/students', { method: 'POST', body }),
     updateStudent: (studentId: number, body: StudentInput) =>
       data<ApiStudentDetail>(`/students/${studentId}`, { method: 'PUT', body }),

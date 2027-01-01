@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Student\ArchiveStudentAction;
 use App\Actions\Student\CreateStudentAction;
+use App\Actions\Student\RestoreStudentAction;
 use App\Actions\Student\UpdateStudentAction;
 use App\Exports\StudentsExport;
 use App\Http\Requests\MergeAndForceDeleteRequest;
@@ -540,16 +542,7 @@ class StudentResourceController extends Controller
         $student = Student::findOrFail($id);
         $this->authorizeStudentAccess($student);
 
-        $student->delete();
-
-        activity('student')
-            ->performedOn($student)
-            ->causedBy(Auth::user())
-            ->event('archived')
-            ->withProperties([
-                'student_name' => $student->first_name.' '.$student->last_name,
-            ])
-            ->log('تم أرشفة الطالب');
+        (new ArchiveStudentAction)->execute($student, Auth::user());
 
         return redirect()->back()->with('success', 'تم أرشفة الطالب بنجاح');
     }
@@ -560,16 +553,7 @@ class StudentResourceController extends Controller
     public function restore(string $id)
     {
         $student = Student::onlyTrashed()->findOrFail($id);
-        $student->restore();
-
-        activity('student')
-            ->performedOn($student)
-            ->causedBy(Auth::user())
-            ->event('restored')
-            ->withProperties([
-                'student_name' => $student->first_name.' '.$student->last_name,
-            ])
-            ->log('تم استعادة الطالب من الأرشيف');
+        (new RestoreStudentAction)->execute($student, Auth::user());
 
         return redirect()->back()->with('success', 'تم استعادة الطالب بنجاح');
     }

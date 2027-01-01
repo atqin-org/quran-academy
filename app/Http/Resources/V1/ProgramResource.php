@@ -21,6 +21,12 @@ class ProgramResource extends JsonResource
             'id' => $this->id,
             /** @example البرنامج الصيفي الأول */
             'name' => $this->name,
+            'subject' => $this->whenLoaded('subject', fn (): ?array => $this->subject ? [
+                /** @example 1 */
+                'id' => $this->subject->id,
+                /** @example القرآن الكريم */
+                'name' => $this->subject->name,
+            ] : null),
             'club' => $this->whenLoaded('club', fn (): array => [
                 /** @example 1 */
                 'id' => $this->club->id,
@@ -40,6 +46,34 @@ class ProgramResource extends JsonResource
                 /** @example أ */
                 'name' => $this->group->name,
             ] : null),
+            /**
+             * @format date
+             *
+             * @example 2026-09-01
+             */
+            'start_date' => $this->start_date?->format('Y-m-d'),
+            /**
+             * @format date
+             *
+             * @example 2026-12-31
+             */
+            'end_date' => $this->end_date?->format('Y-m-d'),
+            /**
+             * English day names the program meets on. Programs saved by the app or the web form use three letters.
+             *
+             * @var array<int, string>
+             *
+             * @example ["Sat","Tue"]
+             */
+            'days_of_week' => array_values((array) ($this->days_of_week ?? [])),
+            /**
+             * Sessions of every status. Only in the list.
+             *
+             * @example 34
+             */
+            'sessions_count' => $this->whenCounted('sessions'),
+            /** Every session of the program, oldest first, canceled ones included. Only in the detail. */
+            'sessions' => SessionResource::collection($this->whenLoaded('sessions')),
         ];
     }
 }
