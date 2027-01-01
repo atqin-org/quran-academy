@@ -27,6 +27,12 @@ onFlowStart:
 - tapOn:
     id: back
 
+# The app offers to look for its own updates.
+- scrollUntilVisible:
+    element:
+      id: app-update
+    direction: DOWN
+
 # Signing out asks first.
 - runFlow: common/dismiss-expo-popup.yaml
 - scrollUntilVisible:

@@ -32,7 +32,10 @@ export default {
       '@semantic-release/github',
       {
         assets: [{ path: 'dist/athar-*.apk' }],
-        releaseNameTemplate: 'أثر للجوال <%= nextRelease.version %>',
+        releaseNameTemplate: 'Mobile <%= nextRelease.version %>',
+        // Left as a draft: the workflow publishes it without GitHub's "Latest" badge, which must
+        // stay on the website's release because every club's server reads it to look for updates.
+        draftRelease: true,
         // These would also land on pull requests that only changed the website.
         successComment: false,
         failComment: false,

@@ -134,3 +134,19 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node ../node_modules/semantic-release/bin/semantic-release.js
+
+      # The release tool leaves the release as a draft. Publishing it here, with `make_latest`
+      # off, keeps GitHub's "Latest" badge on the website's release: every club's server asks
+      # GitHub for the latest release to know whether the website has an update.
+      - name: Publish the release, leaving "Latest" on the website
+        if: steps.current.outputs.same == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: mobile-v${{ steps.next.outputs.version }}
+        run: |
+          id=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq ".[] | select(.draft and .tag_name == \"$TAG\") | .id" | head -n 1)
+          if [ -z "$id" ]; then
+            echo "::error::No draft release was found for $TAG."
+            exit 1
+          fi
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$id" -F draft=false -f make_latest=false --jq .html_url

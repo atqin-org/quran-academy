@@ -52,6 +52,10 @@ A commit that touches both sides releases both. What counts is the files, not th
 base64 -w0 google-services.json | gh secret set GOOGLE_SERVICES_JSON_BASE64
 ```
 
+**On the releases page.** App releases are titled `Mobile 0.0.2` and website releases `Web 0.1.20`; typing `mobile` in the page's search box shows the app's only. GitHub's "Latest" badge always stays on the website's release, and the job publishes the app's release without it, because every club's server asks GitHub for the latest release to know whether the website has an update. Do not mark an app release as latest by hand. For the same reason the website's tags stay `v0.1.x`: servers already installed compare that tag with their own version.
+
+**Updating from inside the app.** In the settings, under «عن التطبيق», the row «تحديث التطبيق» tells whether a newer version is out and, with one press and a confirmation, hands its APK to the phone to download and install over the current app; accounts and saved data stay. The app looks by itself twice a day at most. It asks the club's server first (`GET /api/v1/app-release`, which asks GitHub once an hour for all its users) and GitHub directly when the server is older or has no answer. Only an APK attached to a release of the repository named in `extra.releasesRepository` ([`app.json`](app.json)) is ever offered. **A build for the Play Store must empty that setting**, which removes the row: a store updates the app itself and does not allow an app to fetch its own updates.
+
 **Signing.** The APK is signed with the debug key that comes with the Expo template, which is the same file everywhere, so an APK from GitHub installs over one built on a computer. The Play Store will need the upload key instead.
 
 **The version inside the app** is never written by hand. The release job passes it as `MOBILE_VERSION`; [`app.config.js`](app.config.js) turns it into the version name and Android's version code. An APK built on a computer shows the last released version followed by `-dev`:

@@ -192,7 +192,7 @@ Still on the web only: filtering and exporting the students list, student docume
 
 ## 5. Checks for every pull request
 
-- Web: `php artisan test` (762 pass today), `npm run build`, `vendor/bin/pint --dirty` when PHP changes, and a look in the browser in light, dark and narrow widths.
+- Web: `php artisan test` (785 pass today), `npm run build`, `vendor/bin/pint --dirty` when PHP changes, and a look in the browser in light, dark and narrow widths.
 - Mobile, from `mobile/`: `npx tsc --noEmit`, `npx expo lint`, Maestro flows against a **copy** of the database.
 - Side by side with the Figma board, then against section 2.1 for any screen listed there.
 
