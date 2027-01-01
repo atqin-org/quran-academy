@@ -2,7 +2,7 @@
   "expo": {
     "name": "أثر",
     "slug": "athar-app",
-    "version": "1.0.0",
+    "version": "0.0.0",
     "orientation": "default",
     "icon": "./assets/images/icon.png",
     "scheme": "atharapp",
@@ -78,6 +78,7 @@
       "reactCompiler": true
     },
     "extra": {
+      "releasesRepository": "atqin-org/quran-academy",
       "eas": {
         "projectId": "d9545d01-5926-47f4-8764-44455a5999ec"
       }

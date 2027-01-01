@@ -1,6 +1,9 @@
+import Constants from 'expo-constants';
+
 import type { Account } from '@/store/auth-store';
 
-export const APP_VERSION = '1.0.0';
+/** The version this build was made as: set by the release job, or the last release plus `-dev`. */
+export const APP_VERSION = Constants.expoConfig?.version ?? '0.0.0';
 
 /** The user's club, or the first one and how many more. */
 export function clubLabel(account: Account): string {

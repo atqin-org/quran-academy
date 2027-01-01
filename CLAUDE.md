@@ -391,7 +391,13 @@ This block is hand-maintained — keep edits minimal and outside the `<laravel-b
 
 - **Monorepo**: the Laravel + Inertia web app is the repository root; the Expo mobile app is in `mobile/` with its own `package.json`, lockfile and `AGENTS.md`. They are not npm workspaces. Run mobile commands from `mobile/`.
 - **Actual versions**: Laravel 13, Inertia 3, React 19, Pest 4, Tailwind 3. The versions listed in the Boost block above are out of date.
-- **Mobile-only commits use the `mobile` scope** (`feat(mobile): …`), which keeps them from releasing a new web version.
+- **Two release lines, decided by the files a commit touches** (`.github/release/by-path.mjs`): a `feat`/`fix`/`perf` commit that touches files outside `mobile/` releases the website (`v0.1.x`, `.releaserc.json`); one that touches `mobile/` releases the app (`mobile-v0.0.x`, `mobile/release.config.mjs`); one that touches both releases both. The `mobile` scope is optional and only for reading. `chore`, `docs`, `ci`, `test`… release nothing.
+- **App versions**: every app release raises the last number. Only a commit marked with an exclamation mark (`feat!: …`) that touches `mobile/` raises the middle number. The first number stays 0 until the owner says otherwise. `.github/workflows/mobile-release.yml` builds the APK and attaches it to the release; nobody writes a version number by hand (`mobile/app.config.js` receives it).
+- **GitHub's "Latest" badge belongs to the website.** Installed servers ask GitHub for the latest release to show «يتوفر الإصدار …» (`app/Services/VersionChecker.php`; older installs read `/releases/latest` directly). App releases are therefore published with `make_latest` off by `mobile-release.yml`, and the website's tags must stay `v0.1.x`. Release titles are `Web 0.1.20` and `Mobile 0.0.2`.
+- **One app, servers on different versions.** The Play Store will hold a single app while each club's server is updated when its owner chooses, so:
+  - The API (`app/Http/Controllers/Api/V1`) only grows. Add fields and endpoints; never remove or rename one, change its type or give it a new meaning. Raise `api_version` in `ServerController` with each addition.
+  - The app must keep working with every server from `MIN_API_VERSION` (`mobile/src/api/client.ts`) up. A feature the server does not have yet shows «السيرفر يحتاج إلى تحديث» for that action only; everything else keeps working. Never make the app require the newest server.
+  - Raise `MIN_API_VERSION` only when the owner decides to drop old servers.
 - **Not in git**: `figma/` (design reference) and `fonts/` (the owner's Thmanyah originals). The Thmanyah licence forbids publishing the files and the repository is public, so the apps use Noto Naskh Arabic for headings instead. Do not add Thmanyah files to either app.
 
 ## Redesign

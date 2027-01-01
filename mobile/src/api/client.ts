@@ -143,6 +143,9 @@ async function request<T>(baseUrl: string, path: string, options: RequestOptions
 export const publicApi = {
   server: (baseUrl: string) => request<ServerInfo>(baseUrl, '/server'),
 
+  /** The newest app release the server knows of. Servers with `api_version` 5 or later. */
+  appRelease: (baseUrl: string) => request<{ version: string | null; url: string | null }>(baseUrl, '/app-release'),
+
   login: (baseUrl: string, email: string, password: string, deviceName: string) =>
     request<{ token: string; user: ApiUser }>(baseUrl, '/auth/login', {
       method: 'POST',

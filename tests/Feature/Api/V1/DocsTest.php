@@ -13,6 +13,7 @@ it('serves the openapi document to admins', function () {
     $response->assertOk();
     expect(array_keys($response->json('paths')))->toEqualCanonicalizing([
         '/server',
+        '/app-release',
         '/auth/login',
         '/auth/forgot-password',
         '/auth/logout',

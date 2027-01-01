@@ -3,6 +3,7 @@ import {
     Building2,
     ChartColumn,
     DatabaseBackup,
+    Eraser,
     GraduationCap,
     Layers,
     ScrollText,
@@ -36,6 +37,7 @@ export const profileMenuLinks: NavLink[] = [
     { icon: User, label: "الملف الشخصي", href: "/profile", visibleFor: EVERYONE },
     { icon: ScrollText, label: "السجلّات", href: "/system/logs", visibleFor: ADMIN },
     { icon: DatabaseBackup, label: "نسخ احتياطي", href: "/system/backup", visibleFor: ADMIN },
+    { icon: Eraser, label: "تصحيح البيانات", href: "/system/data-reset", visibleFor: ADMIN },
     { icon: Bell, label: "أنواع التنبيهات", href: "/system/notification-types", visibleFor: ADMIN },
     { icon: Send, label: "دعوات الموظفين", href: "/settings/personnel-invite", visibleFor: ADMIN },
 ];

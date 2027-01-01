@@ -10,6 +10,7 @@ import { UserAvatar } from '@/components/ui/user-avatar';
 import { Icon } from '@/components/ui/icon';
 import { Txt } from '@/components/ui/txt';
 import { APP_VERSION, clubLabel } from '@/lib/account';
+import { useAppUpdate } from '@/lib/app-update';
 import { ROLE_LABEL } from '@/lib/labels';
 import { tabsFor, type TabName } from '@/lib/roles';
 import { fullName, type Account } from '@/store/auth-store';
@@ -30,13 +31,14 @@ function sectionOf(pathname: string): TabName | null {
   if (/^\/(payments|balance)/.test(pathname)) return 'payments';
   if (/^\/(students|student|student-form)/.test(pathname)) return 'students';
   if (pathname.startsWith('/stats')) return 'stats';
-  if (/^\/(settings|change-password)/.test(pathname)) return 'settings';
+  if (/^\/(settings|change-password|notification-settings)/.test(pathname)) return 'settings';
   return null;
 }
 
 /** Navigation on a tablet: always on the right, on every signed-in screen. */
 export function Sidebar({ account }: { account: Account }) {
   const theme = useTheme();
+  const update = useAppUpdate();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const active = sectionOf(usePathname());
@@ -114,7 +116,7 @@ export function Sidebar({ account }: { account: Account }) {
           {clubLabel(account)}
         </Txt>
         <Txt variant="bodyXs" color={theme.fgMuted}>
-          {`الإصدار ${APP_VERSION}`}
+          {update.release ? `الإصدار ${APP_VERSION} · يتوفر ${update.release.version}` : `الإصدار ${APP_VERSION}`}
         </Txt>
       </View>
 

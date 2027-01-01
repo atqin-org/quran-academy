@@ -1,0 +1,152 @@
+name: Mobile release
+
+# Releases the mobile app on its own version line (tags `mobile-v…`), with the APK attached.
+# The website's release is `release.yml`; which of the two a commit releases is decided by the
+# files it touches (see `.github/release/by-path.mjs`).
+
+on:
+  push:
+    branches: [ "main" ]
+    paths: [ "mobile/**", ".github/release/**", ".github/workflows/mobile-release.yml" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build the APK and release
+    runs-on: ubuntu-latest
+    concurrency:
+      group: mobile-release
+      cancel-in-progress: false
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            mobile/package-lock.json
+
+      - name: Install the release tool
+        run: npm ci --ignore-scripts
+
+      # A dry run: it releases nothing, and gives this step the output `version` when the
+      # commits since the last app release call for a new one.
+      - name: Work out the next app version
+        id: next
+        working-directory: mobile
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node ../node_modules/semantic-release/bin/semantic-release.js --dry-run
+
+      - name: Nothing to release
+        if: steps.next.outputs.version == ''
+        run: echo "::notice::No change to the app that calls for a release. Nothing was built."
+
+      - name: Add the Firebase file
+        if: steps.next.outputs.version != ''
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          if [ -z "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            echo "::error::The repository secret GOOGLE_SERVICES_JSON_BASE64 is missing. Without it the APK would be published with notifications turned off. See mobile/README.md."
+            exit 1
+          fi
+          echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > mobile/google-services.json
+
+      - name: Setup Java
+        if: steps.next.outputs.version != ''
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install the app's dependencies
+        if: steps.next.outputs.version != ''
+        working-directory: mobile
+        run: npm ci
+
+      - name: Generate the Android project
+        if: steps.next.outputs.version != ''
+        working-directory: mobile
+        env:
+          MOBILE_VERSION: ${{ steps.next.outputs.version }}
+        run: npx expo prebuild --platform android --no-install
+
+      - name: Build the APK
+        if: steps.next.outputs.version != ''
+        working-directory: mobile/android
+        env:
+          MOBILE_VERSION: ${{ steps.next.outputs.version }}
+          NODE_ENV: production
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: Name the APK and check its version
+        if: steps.next.outputs.version != ''
+        working-directory: mobile
+        env:
+          MOBILE_VERSION: ${{ steps.next.outputs.version }}
+        run: |
+          mkdir -p dist
+          cp android/app/build/outputs/apk/release/app-release.apk "dist/athar-$MOBILE_VERSION.apk"
+          aapt2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -n 1)
+          "$aapt2" dump badging "dist/athar-$MOBILE_VERSION.apk" | head -n 1 | tee badging.txt
+          grep -q "versionName='$MOBILE_VERSION'" badging.txt
+
+      - name: Keep the APK with this run
+        if: steps.next.outputs.version != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: athar-${{ steps.next.outputs.version }}
+          path: mobile/dist/athar-*.apk
+          retention-days: 14
+
+      # The website's release adds a commit to main while the APK is being built, and the
+      # release tool publishes nothing from a branch that is behind. Moving forward is safe as
+      # long as the app's files are the ones that were built; if they are not, a newer run of
+      # this workflow is already building them.
+      - name: Catch up with main
+        id: current
+        if: steps.next.outputs.version != ''
+        run: |
+          built=$(git rev-parse HEAD)
+          git checkout -- .
+          git pull --ff-only origin main
+          if git diff --quiet "$built" HEAD -- mobile .github/release; then
+            echo "same=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::The app changed on main while this APK was being built. The newer run releases it."
+          fi
+
+      - name: Release
+        if: steps.current.outputs.same == 'true'
+        working-directory: mobile
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node ../node_modules/semantic-release/bin/semantic-release.js
+
+      # The release tool leaves the release as a draft. Publishing it here, with `make_latest`
+      # off, keeps GitHub's "Latest" badge on the website's release: every club's server asks
+      # GitHub for the latest release to know whether the website has an update.
+      - name: Publish the release, leaving "Latest" on the website
+        if: steps.current.outputs.same == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: mobile-v${{ steps.next.outputs.version }}
+        run: |
+          id=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq ".[] | select(.draft and .tag_name == \"$TAG\") | .id" | head -n 1)
+          if [ -z "$id" ]; then
+            echo "::error::No draft release was found for $TAG."
+            exit 1
+          fi
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$id" -F draft=false -f make_latest=false --jq .html_url

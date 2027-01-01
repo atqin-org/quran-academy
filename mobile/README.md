@@ -31,6 +31,44 @@ You can start developing by editing the files inside the **src/app** directory. 
 - If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
 - Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
 
+## Versions and releases
+
+The app is released on its own, apart from the website. Its versions are the tags `mobile-v0.0.1`, `mobile-v0.0.2`… and each one is a GitHub release with the APK attached.
+
+| Commit merged to `main` | Touches | Result |
+|---|---|---|
+| `feat: …`, `fix: …` or `perf: …` | a file under `mobile/` | the app's last number goes up: `0.0.1` → `0.0.2` |
+| `feat!: …` (exclamation mark) | a file under `mobile/` | the app's middle number goes up: `0.0.5` → `0.1.0` |
+| `feat: …`, `fix: …` or `perf: …` | only files outside `mobile/` | a website release, no app release |
+| `chore`, `docs`, `ci`, `test`… | anything | no release |
+
+A commit that touches both sides releases both. What counts is the files, not the scope in the title.
+
+**How it is built.** [`mobile-release.yml`](../.github/workflows/mobile-release.yml) runs on every push to `main` that touches `mobile/`. It first asks whether the new commits call for a release and stops if they do not. Otherwise it builds the APK (about 20 minutes), then creates the tag and the release. It can also be started by hand from the repository's Actions tab, to try again after a failed build.
+
+**What it needs.** One repository secret, `GOOGLE_SERVICES_JSON_BASE64`: the Firebase file `google-services.json`, base64-encoded. Without it the job fails on purpose, because the APK would be published with notifications turned off. To set it again from this folder:
+
+```bash
+base64 -w0 google-services.json | gh secret set GOOGLE_SERVICES_JSON_BASE64
+```
+
+**On the releases page.** App releases are titled `Mobile 0.0.2` and website releases `Web 0.1.20`; typing `mobile` in the page's search box shows the app's only. GitHub's "Latest" badge always stays on the website's release, and the job publishes the app's release without it, because every club's server asks GitHub for the latest release to know whether the website has an update. Do not mark an app release as latest by hand. For the same reason the website's tags stay `v0.1.x`: servers already installed compare that tag with their own version.
+
+**Updating from inside the app.** In the settings, under «عن التطبيق», the row «تحديث التطبيق» tells whether a newer version is out and, with one press and a confirmation, hands its APK to the phone to download and install over the current app; accounts and saved data stay. The app looks by itself twice a day at most. It asks the club's server first (`GET /api/v1/app-release`, which asks GitHub once an hour for all its users) and GitHub directly when the server is older or has no answer. Only an APK attached to a release of the repository named in `extra.releasesRepository` ([`app.json`](app.json)) is ever offered. **A build for the Play Store must empty that setting**, which removes the row: a store updates the app itself and does not allow an app to fetch its own updates.
+
+**Signing.** The APK is signed with the debug key that comes with the Expo template, which is the same file everywhere, so an APK from GitHub installs over one built on a computer. The Play Store will need the upload key instead.
+
+**The version inside the app** is never written by hand. The release job passes it as `MOBILE_VERSION`; [`app.config.js`](app.config.js) turns it into the version name and Android's version code. An APK built on a computer shows the last released version followed by `-dev`:
+
+```bash
+npx expo prebuild --platform android --no-install
+cd android && ./gradlew assembleRelease
+```
+
+### One app, servers on different versions
+
+Clubs update their servers at different times, and all of them use the same app. The app therefore works with any server whose `api_version` is at least `MIN_API_VERSION` ([`src/api/client.ts`](src/api/client.ts)): a feature that a server does not have yet shows «السيرفر يحتاج إلى تحديث» for that action, and the rest keeps working. On the server side the API only grows, so an app that was not updated keeps working with a newer server.
+
 ## Learn more
 
 To learn more about developing your project with Expo, look at the following resources:

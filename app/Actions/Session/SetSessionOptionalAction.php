@@ -2,6 +2,7 @@
 
 namespace App\Actions\Session;
 
+use App\Models\Attendance;
 use App\Models\ProgramSession;
 use App\Models\User;
 
@@ -10,7 +11,7 @@ class SetSessionOptionalAction
     /**
      * Statuses that use up a session credit: every status except `excused`.
      */
-    private const CREDIT_DEDUCTING_STATUSES = ['present', 'absent', 'late_excused', 'kicked'];
+    private const CREDIT_DEDUCTING_STATUSES = Attendance::CREDIT_USING_STATUSES;
 
     /**
      * Mark a session optional or required. Optional sessions use no credit, so when the value changes the
